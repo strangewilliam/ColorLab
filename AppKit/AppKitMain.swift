@@ -154,7 +154,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         hexField.action = #selector(hexChanged)
         addSubview(hexField)
 
-        hexNote.font = .systemFont(ofSize: 10)
+        hexNote.font = .systemFont(ofSize: 11)
         hexNote.textColor = .secondaryLabelColor
         hexNote.alignment = .right
         addSubview(hexNote)
@@ -188,7 +188,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         gamutSegment.font = .systemFont(ofSize: 10)
         addSubview(gamutSegment)
 
-        func caption(_ f: NSTextField, size: CGFloat = 10, secondary: Bool = true) {
+        func caption(_ f: NSTextField, size: CGFloat = 11, secondary: Bool = true) {
             f.font = .systemFont(ofSize: size)
             f.textColor = secondary ? .secondaryLabelColor : .labelColor
             addSubview(f)
@@ -217,10 +217,10 @@ final class RootView: NSView, NSTextFieldDelegate {
 
         gamutStatus.font = .systemFont(ofSize: 11)
         addSubview(gamutStatus)
-        xyLabel.font = .systemFont(ofSize: 10)
+        xyLabel.font = .systemFont(ofSize: 11)
         xyLabel.textColor = .secondaryLabelColor
         addSubview(xyLabel)
-        gamutHint.font = .systemFont(ofSize: 10)
+        gamutHint.font = .systemFont(ofSize: 11)
         gamutHint.textColor = .tertiaryLabelColor
         addSubview(gamutHint)
 
@@ -251,7 +251,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(swatches)
 
         for label in metricLabels {
-            label.font = .systemFont(ofSize: 10)
+            label.font = .systemFont(ofSize: 11)
             label.textColor = .secondaryLabelColor
             addSubview(label)
         }

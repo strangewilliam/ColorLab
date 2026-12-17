@@ -463,19 +463,19 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         spacePopup.action = #selector(spaceChanged)
         addSubview(spacePopup)
 
-        formulaLabel.font = .systemFont(ofSize: 9)
+        formulaLabel.font = .systemFont(ofSize: 11)
         formulaLabel.textColor = .secondaryLabelColor
         formulaLabel.lineBreakMode = .byTruncatingTail
         formulaLabel.toolTip = InterpolationSpace.srgbInverseNote
         addSubview(formulaLabel)
 
-        hexField.font = .systemFont(ofSize: 11)
+        hexField.font = .systemFont(ofSize: 12)
         hexField.delegate = self
         hexField.target = self
         hexField.action = #selector(hexChanged)
         addSubview(hexField)
 
-        posField.font = .systemFont(ofSize: 11)
+        posField.font = .systemFont(ofSize: 12)
         posField.alignment = .right
         posField.delegate = self
         posField.target = self
@@ -487,7 +487,7 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         posSlider.action = #selector(positionChanged)
         addSubview(posSlider)
 
-        cssLabel.font = .systemFont(ofSize: 10)
+        cssLabel.font = .systemFont(ofSize: 12)
         cssLabel.textColor = .secondaryLabelColor
         cssLabel.lineBreakMode = .byTruncatingMiddle
         addSubview(cssLabel)
@@ -535,6 +535,7 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         posSlider.doubleValue = selected.position
         angleField.stringValue = "\(Int(angle))°"
         cssLabel.stringValue = GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+        cssLabel.toolTip = cssLabel.stringValue
         formulaLabel.stringValue = interpolation.shortFormula
         formulaLabel.toolTip = "公式：\(interpolation.formula)\n\(interpolation.note)"
         angleSlider.isEnabled = kind == .linear
@@ -716,6 +717,7 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         preview = GradientRenderer.image(width: w, height: 28, stops: stops, angle: angle,
                                          kind: kind, space: interpolation)
         cssLabel.stringValue = GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+        cssLabel.toolTip = cssLabel.stringValue
         needsDisplay = true
     }
 }
