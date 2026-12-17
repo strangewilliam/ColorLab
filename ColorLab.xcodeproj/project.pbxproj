@@ -1,0 +1,250 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1A2B3C4D5E6F000000000020 /* ColorConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000010 /* ColorConverter.swift */; };
+		1A2B3C4D5E6F000000000021 /* ColorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000011 /* ColorModel.swift */; };
+		1A2B3C4D5E6F000000000022 /* ColorScience.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000012 /* ColorScience.swift */; };
+		1A2B3C4D5E6F000000000023 /* GradientEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000013 /* GradientEngine.swift */; };
+		1A2B3C4D5E6F000000000024 /* SupportingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000014 /* SupportingViews.swift */; };
+		1A2B3C4D5E6F000000000025 /* WheelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000015 /* WheelView.swift */; };
+		1A2B3C4D5E6F000000000026 /* RGBSlidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000016 /* RGBSlidersView.swift */; };
+		1A2B3C4D5E6F000000000027 /* GamutDiagramView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000017 /* GamutDiagramView.swift */; };
+		1A2B3C4D5E6F000000000028 /* GradientEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000018 /* GradientEditorView.swift */; };
+		1A2B3C4D5E6F000000000029 /* SwatchGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000019 /* SwatchGridView.swift */; };
+		1A2B3C4D5E6F00000000002A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F00000000001A /* ContentView.swift */; };
+		1A2B3C4D5E6F00000000002B /* ColorLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F00000000001B /* ColorLabApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1A2B3C4D5E6F00000000000F /* ColorLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ColorLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A2B3C4D5E6F000000000010 /* ColorConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorConverter.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000011 /* ColorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorModel.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000012 /* ColorScience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorScience.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000013 /* GradientEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientEngine.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000014 /* SupportingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportingViews.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000015 /* WheelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WheelView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000016 /* RGBSlidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBSlidersView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000017 /* GamutDiagramView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamutDiagramView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000018 /* GradientEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientEditorView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F000000000019 /* SwatchGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwatchGridView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F00000000001A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F00000000001B /* ColorLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorLabApp.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1A2B3C4D5E6F000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1A2B3C4D5E6F000000000002 = {
+			isa = PBXGroup;
+			children = (
+				1A2B3C4D5E6F000000000004 /* Sources */,
+				1A2B3C4D5E6F000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1A2B3C4D5E6F000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1A2B3C4D5E6F00000000000F /* ColorLab.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1A2B3C4D5E6F000000000004 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1A2B3C4D5E6F00000000001B /* ColorLabApp.swift */,
+				1A2B3C4D5E6F00000000001A /* ContentView.swift */,
+				1A2B3C4D5E6F000000000010 /* ColorConverter.swift */,
+				1A2B3C4D5E6F000000000011 /* ColorModel.swift */,
+				1A2B3C4D5E6F000000000012 /* ColorScience.swift */,
+				1A2B3C4D5E6F000000000013 /* GradientEngine.swift */,
+				1A2B3C4D5E6F000000000014 /* SupportingViews.swift */,
+				1A2B3C4D5E6F000000000015 /* WheelView.swift */,
+				1A2B3C4D5E6F000000000016 /* RGBSlidersView.swift */,
+				1A2B3C4D5E6F000000000017 /* GamutDiagramView.swift */,
+				1A2B3C4D5E6F000000000018 /* GradientEditorView.swift */,
+				1A2B3C4D5E6F000000000019 /* SwatchGridView.swift */,
+			);
+			name = Sources;
+			path = Sources/ColorLab;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1A2B3C4D5E6F000000000005 /* ColorLab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A2B3C4D5E6F00000000000C /* Build configuration list for PBXNativeTarget "ColorLab" */;
+			buildPhases = (
+				1A2B3C4D5E6F000000000006 /* Sources */,
+				1A2B3C4D5E6F000000000007 /* Frameworks */,
+				1A2B3C4D5E6F000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ColorLab;
+			productName = ColorLab;
+			productReference = 1A2B3C4D5E6F00000000000F /* ColorLab.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A2B3C4D5E6F000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					1A2B3C4D5E6F000000000005 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 1A2B3C4D5E6F000000000009 /* Build configuration list for PBXProject "ColorLab" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 1A2B3C4D5E6F000000000002;
+			productRefGroup = 1A2B3C4D5E6F000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1A2B3C4D5E6F000000000005 /* ColorLab */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1A2B3C4D5E6F000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1A2B3C4D5E6F000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A2B3C4D5E6F00000000002B /* ColorLabApp.swift in Sources */,
+				1A2B3C4D5E6F00000000002A /* ContentView.swift in Sources */,
+				1A2B3C4D5E6F000000000020 /* ColorConverter.swift in Sources */,
+				1A2B3C4D5E6F000000000021 /* ColorModel.swift in Sources */,
+				1A2B3C4D5E6F000000000022 /* ColorScience.swift in Sources */,
+				1A2B3C4D5E6F000000000023 /* GradientEngine.swift in Sources */,
+				1A2B3C4D5E6F000000000024 /* SupportingViews.swift in Sources */,
+				1A2B3C4D5E6F000000000025 /* WheelView.swift in Sources */,
+				1A2B3C4D5E6F000000000026 /* RGBSlidersView.swift in Sources */,
+				1A2B3C4D5E6F000000000027 /* GamutDiagramView.swift in Sources */,
+				1A2B3C4D5E6F000000000028 /* GradientEditorView.swift in Sources */,
+				1A2B3C4D5E6F000000000029 /* SwatchGridView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1A2B3C4D5E6F00000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colorlab.ColorLab;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1A2B3C4D5E6F00000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colorlab.ColorLab;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		1A2B3C4D5E6F00000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colorlab.ColorLab;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1A2B3C4D5E6F00000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.colorlab.ColorLab;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1A2B3C4D5E6F000000000009 /* Build configuration list for PBXProject "ColorLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A2B3C4D5E6F00000000000A /* Debug */,
+				1A2B3C4D5E6F00000000000B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1A2B3C4D5E6F00000000000C /* Build configuration list for PBXNativeTarget "ColorLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1A2B3C4D5E6F00000000000D /* Debug */,
+				1A2B3C4D5E6F00000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 1A2B3C4D5E6F000000000001 /* Project object */;
+}

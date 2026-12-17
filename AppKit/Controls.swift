@@ -1,0 +1,800 @@
+import Foundation
+import AppKit
+import CoreGraphics
+
+// MARK: - 布局辅助
+
+extension NSView {
+    func place(_ view: NSView, x: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat, parentHeight: CGFloat) {
+        view.frame = NSRect(x: x, y: parentHeight - top - height, width: width, height: height)
+    }
+}
+
+// MARK: - 色轮
+
+final class WheelNSView: NSView {
+    var color: ColorModel { didSet { rebuild(); needsDisplay = true } }
+    var onColor: ((ColorModel) -> Void)?
+
+    private var disk: CGImage?
+    private var lastBrightness = -1
+
+    init(color: ColorModel) {
+        self.color = color
+        super.init(frame: .zero)
+        rebuild()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    private func rebuild() {
+        let v = Int((color.hsv.v * 100).rounded())
+        if v != lastBrightness {
+            disk = WheelRenderer.image(size: 420, brightness: Double(v) / 100)
+            lastBrightness = v
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let side = min(bounds.width, bounds.height)
+        let rect = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2,
+                          width: side, height: side)
+        if let disk {
+            ctx.saveGState()
+            ctx.addPath(CGPath(ellipseIn: rect, transform: nil))
+            ctx.clip()
+            ctx.draw(disk, in: rect)
+            ctx.restoreGState()
+        }
+        ctx.setStrokeColor(NSColor.separatorColor.cgColor)
+        ctx.setLineWidth(1)
+        ctx.addPath(CGPath(ellipseIn: rect, transform: nil))
+        ctx.strokePath()
+
+        let hsv = color.hsv
+        let a = hsv.h * Double.pi / 180
+        let radius = side / 2 * 0.99 * hsv.s
+        let p = CGPoint(x: rect.midX + cos(a) * radius, y: rect.midY + sin(a) * radius)
+
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: p.x - 9, y: p.y))
+        path.addLine(to: CGPoint(x: p.x + 9, y: p.y))
+        path.move(to: CGPoint(x: p.x, y: p.y - 9))
+        path.addLine(to: CGPoint(x: p.x, y: p.y + 9))
+        ctx.setLineWidth(3)
+        ctx.setStrokeColor(NSColor.black.cgColor)
+        ctx.addPath(path)
+        ctx.strokePath()
+        ctx.setLineWidth(1.2)
+        ctx.setStrokeColor(NSColor.white.cgColor)
+        ctx.addPath(path)
+        ctx.strokePath()
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.fillEllipse(in: CGRect(x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7))
+    }
+
+    override func mouseDown(with event: NSEvent) { pick(event) }
+    override func mouseDragged(with event: NSEvent) { pick(event) }
+
+    private func pick(_ event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        let side = min(bounds.width, bounds.height)
+        let rmax = side / 2 * 0.99
+        let dx = p.x - bounds.midX
+        let dy = p.y - bounds.midY
+        let s = min(max(hypot(dx, dy) / rmax, 0), 1)
+        var h = atan2(dy, dx) * 180 / Double.pi
+        if h < 0 { h += 360 }
+        let model = ColorModel(hsv: HSV(h: h, s: s, v: color.hsv.v), alpha: color.alpha)
+        color = model
+        onColor?(model)
+    }
+}
+
+// MARK: - 通用渐变滑块
+
+final class ValueSliderNSView: NSView {
+    var value: Double { didSet { needsDisplay = true } }
+    var fromColor: NSColor { didSet { needsDisplay = true } }
+    var toColor: NSColor { didSet { needsDisplay = true } }
+    var showsCheckerboard: Bool { didSet { needsDisplay = true } }
+    var onChange: ((Double) -> Void)?
+
+    init(value: Double, from: NSColor, to: NSColor, checkerboard: Bool = false) {
+        self.value = value
+        self.fromColor = from
+        self.toColor = to
+        self.showsCheckerboard = checkerboard
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let rect = bounds.insetBy(dx: 0, dy: 1)
+        ctx.saveGState()
+        ctx.addPath(colorlabRoundedPath(rect, radius: 5))
+        ctx.clip()
+        if showsCheckerboard { colorlabCheckerboard(ctx, rect) }
+        if let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: [fromColor.cgColor, toColor.cgColor] as CFArray,
+            locations: [0, 1]
+        ) {
+            ctx.drawLinearGradient(gradient,
+                                   start: CGPoint(x: rect.minX, y: rect.midY),
+                                   end: CGPoint(x: rect.maxX, y: rect.midY),
+                                   options: [])
+        }
+        ctx.restoreGState()
+
+        let knobX = rect.minX + value * rect.width
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.fillEllipse(in: CGRect(x: knobX - 8, y: bounds.midY - 8, width: 16, height: 16))
+        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.3).cgColor)
+        ctx.setLineWidth(1)
+        ctx.strokeEllipse(in: CGRect(x: knobX - 8, y: bounds.midY - 8, width: 16, height: 16))
+
+        ctx.setStrokeColor(NSColor.separatorColor.cgColor)
+        ctx.addPath(colorlabRoundedPath(rect, radius: 5))
+        ctx.strokePath()
+    }
+
+    override func mouseDown(with event: NSEvent) { update(event) }
+    override func mouseDragged(with event: NSEvent) { update(event) }
+
+    private func update(_ event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        value = min(max((p.x - bounds.minX) / max(bounds.width, 1), 0), 1)
+        onChange?(value)
+    }
+}
+
+// MARK: - CIE 色度图
+
+final class GamutNSView: NSView {
+    var color: ColorModel { didSet { needsDisplay = true } }
+    var gamut: ColorSpaceGamut = .srgb { didSet { needsDisplay = true } }
+    var kelvin: Double = 6500 { didSet { needsDisplay = true } }
+    var duv: Double = 0 { didSet { needsDisplay = true } }
+    /// 取色时光标处的精确 xy。绘制标记点用它，避免 xy→RGB→xy 往返误差导致圆圈偏离光标。
+    /// 由外部改色（hex/色轮/滑块）时置 nil，回退到 color.chromaticity。
+    var markerXY: xyPoint? { didSet { needsDisplay = true } }
+    var onColor: ((ColorModel, xyPoint) -> Void)?
+
+    // 缩放与平移（归一化坐标）。zoom=1 显示完整马蹄图，可放大到 12 倍。
+    var zoom: CGFloat = 1 { didSet { needsDisplay = true } }
+    var pan: CGPoint = .zero { didSet { needsDisplay = true } }
+
+    private var background: CGImage?
+    private var whitePoint: xyPoint {
+        ColorTemperature.whitePoint(kelvin: kelvin, duv: duv)
+    }
+
+    init(color: ColorModel) {
+        self.color = color
+        super.init(frame: .zero)
+        background = DiagramRenderer.image(size: 1200)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    /// 绘制区域：在视图内保持正方形的马蹄图，随窗口自适应
+    private var plotRect: CGRect {
+        let side = min(bounds.width, bounds.height)
+        return CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2,
+                      width: side, height: side)
+    }
+
+    /// xy -> 归一化 [0,1]，再应用缩放/平移
+    private func normalized(_ p: xyPoint) -> CGPoint {
+        CGPoint(
+            x: (p.x - DiagramRenderer.minX) / (DiagramRenderer.maxX - DiagramRenderer.minX),
+            y: (p.y - DiagramRenderer.minY) / (DiagramRenderer.maxY - DiagramRenderer.minY)
+        )
+    }
+
+    private func point(_ p: xyPoint) -> CGPoint {
+        let n = normalized(p)
+        let r = plotRect
+        let sx = (n.x - 0.5 - pan.x) * zoom + 0.5
+        let sy = (n.y - 0.5 - pan.y) * zoom + 0.5
+        return CGPoint(x: r.minX + sx * r.width, y: r.minY + sy * r.height)
+    }
+
+    /// 视图坐标 -> xy（point 的逆变换）
+    private func xy(from viewPoint: CGPoint) -> xyPoint {
+        let r = plotRect
+        let sx = (viewPoint.x - r.minX) / max(r.width, 1)
+        let sy = (viewPoint.y - r.minY) / max(r.height, 1)
+        let nx = (sx - 0.5) / zoom + 0.5 + pan.x
+        let ny = (sy - 0.5) / zoom + 0.5 + pan.y
+        return xyPoint(
+            x: DiagramRenderer.minX + nx * (DiagramRenderer.maxX - DiagramRenderer.minX),
+            y: DiagramRenderer.minY + ny * (DiagramRenderer.maxY - DiagramRenderer.minY)
+        )
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let r = plotRect
+        // 底图：随缩放/平移绘制，超出裁剪
+        if let background {
+            ctx.saveGState()
+            ctx.addPath(CGPath(rect: r, transform: nil))
+            ctx.clip()
+            let topLeft = point(xyPoint(x: DiagramRenderer.minX, y: DiagramRenderer.maxY))
+            let bottomRight = point(xyPoint(x: DiagramRenderer.maxX, y: DiagramRenderer.minY))
+            ctx.draw(background, in: CGRect(x: topLeft.x, y: bottomRight.y,
+                                            width: bottomRight.x - topLeft.x,
+                                            height: topLeft.y - bottomRight.y))
+            ctx.restoreGState()
+        }
+
+        // 网格
+        let grid = CGMutablePath()
+        for v in stride(from: 0.1, through: 0.8, by: 0.1) {
+            let px = point(xyPoint(x: v, y: 0)).x
+            grid.move(to: CGPoint(x: px, y: r.minY))
+            grid.addLine(to: CGPoint(x: px, y: r.maxY))
+            let py = point(xyPoint(x: 0, y: v)).y
+            grid.move(to: CGPoint(x: r.minX, y: py))
+            grid.addLine(to: CGPoint(x: r.maxX, y: py))
+        }
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.14).cgColor)
+        ctx.setLineWidth(0.5)
+        ctx.addPath(grid)
+        ctx.strokePath()
+
+        // 黑体轨迹
+        let locusPath = CGMutablePath()
+        var first = true
+        for k in stride(from: 2000, through: 15000, by: 100) {
+            let p = point(ColorTemperature.planckianLocus(Double(k)))
+            if first { locusPath.move(to: p); first = false } else { locusPath.addLine(to: p) }
+        }
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.8).cgColor)
+        ctx.setLineWidth(1.2)
+        ctx.setLineDash(phase: 0, lengths: [4, 3])
+        ctx.addPath(locusPath)
+        ctx.strokePath()
+        ctx.setLineDash(phase: 0, lengths: [])
+
+        // 色域三角形
+        let vertices = gamut.triangle.map { point($0) }
+        let tri = CGMutablePath()
+        tri.move(to: vertices[0])
+        tri.addLine(to: vertices[1])
+        tri.addLine(to: vertices[2])
+        tri.closeSubpath()
+        ctx.setFillColor(NSColor.controlAccentColor.withAlphaComponent(0.09).cgColor)
+        ctx.addPath(tri)
+        ctx.fillPath()
+        ctx.setStrokeColor(NSColor.controlAccentColor.cgColor)
+        ctx.setLineWidth(1.6)
+        ctx.addPath(tri)
+        ctx.strokePath()
+
+        let names = ["R", "G", "B"]
+        for (i, v) in vertices.enumerated() {
+            ctx.setFillColor(NSColor.white.cgColor)
+            ctx.fillEllipse(in: CGRect(x: v.x - 2.5, y: v.y - 2.5, width: 5, height: 5))
+            NSString(string: names[i]).draw(
+                at: CGPoint(x: v.x + 5, y: v.y - 12),
+                withAttributes: [.font: NSFont.boldSystemFont(ofSize: 9), .foregroundColor: NSColor.white]
+            )
+        }
+
+        // 白点到当前色的径向线：标记点优先用取色时的原始 xy
+        let wp = point(whitePoint)
+        let cp = point(markerXY ?? color.chromaticity)
+        let radial = CGMutablePath()
+        radial.move(to: wp)
+        radial.addLine(to: cp)
+        ctx.setStrokeColor(color.nsColor.withAlphaComponent(0.9).cgColor)
+        ctx.setLineWidth(1.2)
+        ctx.setLineDash(phase: 0, lengths: [3, 2])
+        ctx.addPath(radial)
+        ctx.strokePath()
+        ctx.setLineDash(phase: 0, lengths: [])
+
+        // 白点
+        ctx.setFillColor(NSColor.white.cgColor)
+        ctx.fillEllipse(in: CGRect(x: wp.x - 4, y: wp.y - 4, width: 8, height: 8))
+        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.75).cgColor)
+        ctx.setLineWidth(1)
+        ctx.strokeEllipse(in: CGRect(x: wp.x - 4, y: wp.y - 4, width: 8, height: 8))
+
+        // 当前色
+        ctx.setFillColor(color.nsColor.cgColor)
+        ctx.fillEllipse(in: CGRect(x: cp.x - 6, y: cp.y - 6, width: 12, height: 12))
+        ctx.setStrokeColor(color.contrastNSColor.cgColor)
+        ctx.setLineWidth(2)
+        ctx.strokeEllipse(in: CGRect(x: cp.x - 6, y: cp.y - 6, width: 12, height: 12))
+    }
+
+    private var dragStart: NSPoint?
+    private var panStart: CGPoint?
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        dragStart = p
+        // 按住 Option 或空格拖拽平移，否则取色
+        if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
+            panStart = pan
+        } else {
+            pick(p)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if panStart != nil {
+            let r = plotRect
+            pan = CGPoint(x: panStart!.x + (p.x - dragStart!.x) / max(r.width, 1) / zoom,
+                          y: panStart!.y + (p.y - dragStart!.y) / max(r.height, 1) / zoom)
+        } else {
+            pick(p)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        dragStart = nil
+        panStart = nil
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        // 以鼠标位置为锚点缩放
+        let p = convert(event.locationInWindow, from: nil)
+        let before = normalized(xy(from: p))
+        let factor: CGFloat = event.deltaY > 0 ? 1.12 : (event.deltaY < 0 ? 1 / 1.12 : 1)
+        zoom = min(max(zoom * factor, 1), 16)
+        let after = normalized(xy(from: p))
+        pan = CGPoint(x: pan.x + (before.x - after.x), y: pan.y + (before.y - after.y))
+    }
+
+    private func pick(_ p: NSPoint) {
+        let target = xy(from: p)
+        let model = ColorModel(rgb: ColorScience.xyToDisplayRGB(target), alpha: color.alpha)
+        markerXY = target
+        color = model
+        onColor?(model, target)
+    }
+}
+
+// MARK: - 渐变编辑器
+
+final class GradientNSView: NSView, NSTextFieldDelegate {
+    var stops: [GradientStop] { didSet { rebuildPreview() } }
+    var current: ColorModel {
+        didSet {
+            if let id = selectedID, let idx = stops.firstIndex(where: { $0.id == id }) {
+                stops[idx].color = current
+                rebuildPreview()
+            }
+        }
+    }
+
+    var onCurrent: ((ColorModel) -> Void)?
+    var onStopsChanged: (() -> Void)?
+
+    private var selectedID: UUID?
+    private var angle: Double = 135
+    private var interpolation: InterpolationSpace = .oklab
+    private var kind: GradientKind = .linear
+    private var preview: CGImage?
+
+    private let titleLabel = NSTextField(labelWithString: "渐变")
+    private let kindSegment = NSSegmentedControl(labels: ["线性", "径向"], trackingMode: .selectOne, target: nil, action: nil)
+    private let addButton = NSButton(title: "+", target: nil, action: nil)
+    private let removeButton = NSButton(title: "−", target: nil, action: nil)
+    private let angleLabel = NSTextField(labelWithString: "角度")
+    private let angleSlider = NSSlider(value: 135, minValue: 0, maxValue: 360, target: nil, action: nil)
+    private let angleField = NSTextField(string: "135°")
+    private let spaceLabel = NSTextField(labelWithString: "插值")
+    private let spacePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let formulaLabel = NSTextField(labelWithString: "")
+    private let hexField = NSTextField()
+    private let posField = NSTextField(string: "0%")
+    private let posSlider = NSSlider(value: 0, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let cssLabel = NSTextField(labelWithString: "")
+    private let copyButton = NSButton(title: "复制 CSS", target: nil, action: nil)
+
+    init(stops: [GradientStop], current: ColorModel) {
+        self.stops = stops
+        self.current = current
+        super.init(frame: .zero)
+        selectedID = stops.first?.id
+        setupControls()
+        rebuildPreview()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    private func setupControls() {
+        titleLabel.font = .boldSystemFont(ofSize: 13)
+        addSubview(titleLabel)
+
+        kindSegment.selectedSegment = 0
+        kindSegment.target = self
+        kindSegment.action = #selector(kindChanged)
+        addSubview(kindSegment)
+
+        addButton.bezelStyle = .smallSquare
+        addButton.target = self
+        addButton.action = #selector(addStopFromButton)
+        addButton.toolTip = "添加色标（最多 8 个）"
+        addSubview(addButton)
+
+        removeButton.bezelStyle = .smallSquare
+        removeButton.target = self
+        removeButton.action = #selector(removeStop)
+        removeButton.toolTip = "删除选中色标（至少保留 2 个）"
+        addSubview(removeButton)
+
+        angleLabel.font = .systemFont(ofSize: 11)
+        angleLabel.textColor = .secondaryLabelColor
+        addSubview(angleLabel)
+
+        angleSlider.target = self
+        angleSlider.action = #selector(angleChanged)
+        addSubview(angleSlider)
+
+        angleField.font = .systemFont(ofSize: 11)
+        angleField.alignment = .right
+        angleField.delegate = self
+        angleField.target = self
+        angleField.action = #selector(angleFieldChanged)
+        angleField.toolTip = "渐变角度 0–360°，可直接输入"
+        addSubview(angleField)
+
+        spaceLabel.font = .systemFont(ofSize: 11)
+        spaceLabel.textColor = .secondaryLabelColor
+        addSubview(spaceLabel)
+
+        spacePopup.addItems(withTitles: InterpolationSpace.allCases.map { $0.displayName })
+        for (i, space) in InterpolationSpace.allCases.enumerated() {
+            spacePopup.item(at: i)?.toolTip = "\(space.displayName)\n公式：\(space.formula)\n\(space.note)"
+        }
+        spacePopup.selectItem(at: 2)
+        spacePopup.target = self
+        spacePopup.action = #selector(spaceChanged)
+        addSubview(spacePopup)
+
+        formulaLabel.font = .systemFont(ofSize: 9)
+        formulaLabel.textColor = .secondaryLabelColor
+        formulaLabel.lineBreakMode = .byTruncatingTail
+        formulaLabel.toolTip = InterpolationSpace.srgbInverseNote
+        addSubview(formulaLabel)
+
+        hexField.font = .systemFont(ofSize: 11)
+        hexField.delegate = self
+        hexField.target = self
+        hexField.action = #selector(hexChanged)
+        addSubview(hexField)
+
+        posField.font = .systemFont(ofSize: 11)
+        posField.alignment = .right
+        posField.delegate = self
+        posField.target = self
+        posField.action = #selector(posFieldChanged)
+        posField.toolTip = "色标位置 0–100%，可直接输入"
+        addSubview(posField)
+
+        posSlider.target = self
+        posSlider.action = #selector(positionChanged)
+        addSubview(posSlider)
+
+        cssLabel.font = .systemFont(ofSize: 10)
+        cssLabel.textColor = .secondaryLabelColor
+        cssLabel.lineBreakMode = .byTruncatingMiddle
+        addSubview(cssLabel)
+
+        copyButton.bezelStyle = .rounded
+        copyButton.target = self
+        copyButton.action = #selector(copyCSS)
+        addSubview(copyButton)
+
+        refreshFields()
+    }
+
+    override func layout() {
+        super.layout()
+        let h = bounds.height
+        place(titleLabel, x: 0, top: 0, width: 60, height: 18, parentHeight: h)
+        place(kindSegment, x: 268, top: -1, width: 82, height: 20, parentHeight: h)
+        place(addButton, x: 356, top: -1, width: 24, height: 20, parentHeight: h)
+        place(removeButton, x: 384, top: -1, width: 24, height: 20, parentHeight: h)
+        place(angleLabel, x: 0, top: 88, width: 34, height: 18, parentHeight: h)
+        place(angleSlider, x: 38, top: 88, width: 232, height: 18, parentHeight: h)
+        place(angleField, x: 276, top: 87, width: 54, height: 20, parentHeight: h)
+        place(spaceLabel, x: 0, top: 112, width: 34, height: 18, parentHeight: h)
+        place(spacePopup, x: 38, top: 110, width: 140, height: 20, parentHeight: h)
+        place(formulaLabel, x: 184, top: 112, width: bounds.width - 190, height: 18, parentHeight: h)
+        place(hexField, x: 0, top: 138, width: 90, height: 20, parentHeight: h)
+        place(posField, x: 92, top: 137, width: 50, height: 20, parentHeight: h)
+        place(posSlider, x: 146, top: 138, width: 146, height: 20, parentHeight: h)
+        place(cssLabel, x: 0, top: 166, width: 310, height: 18, parentHeight: h)
+        place(copyButton, x: 316, top: 164, width: 92, height: 20, parentHeight: h)
+    }
+
+    private func rebuildPreview() {
+        let w = Int(max(bounds.width, 400))
+        preview = GradientRenderer.image(width: w, height: 28, stops: stops, angle: angle,
+                                         kind: kind, space: interpolation)
+        refreshFields()
+        needsDisplay = true
+    }
+
+    private func refreshFields() {
+        guard let selected = stops.first(where: { $0.id == selectedID }) else { return }
+        hexField.stringValue = selected.color.hex
+        posField.stringValue = String(format: "%.0f%%", selected.position * 100)
+        posSlider.doubleValue = selected.position
+        angleField.stringValue = "\(Int(angle))°"
+        cssLabel.stringValue = GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+        formulaLabel.stringValue = interpolation.shortFormula
+        formulaLabel.toolTip = "公式：\(interpolation.formula)\n\(interpolation.note)"
+        angleSlider.isEnabled = kind == .linear
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        if let preview {
+            ctx.draw(preview, in: CGRect(x: 0, y: bounds.height - 76, width: bounds.width, height: 28))
+        }
+        let track = NSRect(x: 0, y: bounds.height - 52, width: bounds.width, height: 20)
+        ctx.saveGState()
+        ctx.addPath(colorlabRoundedPath(track, radius: 5))
+        ctx.clip()
+        colorlabCheckerboard(ctx, track)
+        ctx.restoreGState()
+
+        for stop in stops {
+            let x = bounds.minX + stop.position * bounds.width
+            let rect = CGRect(x: x - 7, y: track.minY + 3, width: 14, height: 14)
+            ctx.setFillColor(stop.color.nsColor.cgColor)
+            ctx.fillEllipse(in: rect)
+            ctx.setStrokeColor(stop.id == selectedID
+                ? NSColor.controlAccentColor.cgColor
+                : NSColor.secondaryLabelColor.cgColor)
+            ctx.setLineWidth(stop.id == selectedID ? 2.5 : 1)
+            ctx.strokeEllipse(in: rect)
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        // track 绘制在 y = bounds.height-52，高 20，即 [h-52, h-32]
+        // 命中区域必须与绘制区域对称，否则点击位置与色标显示位置错位
+        let trackMinY = bounds.height - 52
+        let trackMaxY = trackMinY + 20
+        guard p.y >= trackMinY - 8 && p.y <= trackMaxY + 8 else { return }
+        let position = min(max(p.x / max(bounds.width, 1), 0), 1)
+
+        if let hit = stops.first(where: { abs($0.position - position) < 0.035 }) {
+            selectedID = hit.id
+            hexField.stringValue = hit.color.hex
+            posField.stringValue = String(format: "%.0f%%", hit.position * 100)
+            posSlider.doubleValue = hit.position
+            // 同步到主界面：顶部 Hex 框、色轮、RGB 滑块、色度图圆点都跟随选中色标
+            onCurrent?(hit.color)
+            needsDisplay = true
+            return
+        }
+        addStop(at: position)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let id = selectedID, let idx = stops.firstIndex(where: { $0.id == id }) else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        stops[idx].position = min(max(p.x / max(bounds.width, 1), 0), 1)
+        refreshFields()
+        needsDisplay = true
+        onStopsChanged?()
+    }
+
+    @objc private func kindChanged() {
+        kind = kindSegment.selectedSegment == 0 ? .linear : .radial
+        rebuildPreview()
+    }
+
+    @objc private func angleChanged() {
+        angle = angleSlider.doubleValue
+        rebuildPreview()
+    }
+
+    @objc private func spaceChanged() {
+        interpolation = InterpolationSpace.allCases[spacePopup.indexOfSelectedItem]
+        rebuildPreview()
+    }
+
+    @objc private func hexChanged() {
+        guard let id = selectedID,
+              let model = ColorModel(hex: hexField.stringValue),
+              let idx = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[idx].color = model
+        rebuildPreview()
+        onStopsChanged?()
+    }
+
+    @objc private func positionChanged() {
+        guard let id = selectedID, let idx = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[idx].position = posSlider.doubleValue
+        posField.stringValue = String(format: "%.0f%%", stops[idx].position * 100)
+        needsDisplay = true
+        onStopsChanged?()
+    }
+
+    /// 角度输入框：支持直接输入数字（可带 °），回车/失焦时归一到 0–360
+    @objc private func angleFieldChanged() {
+        let raw = angleField.stringValue.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "°", with: "")
+        guard let value = Double(raw) else { angleField.stringValue = "\(Int(angle))°"; return }
+        angle = min(max(value, 0), 360)
+        angleSlider.doubleValue = angle
+        angleField.stringValue = "\(Int(angle))°"
+        rebuildPreview()
+    }
+
+    /// 位置输入框：支持直接输入百分比（可带 %），归一到 0–100%
+    @objc private func posFieldChanged() {
+        let raw = posField.stringValue.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "%", with: "")
+        guard let value = Double(raw),
+              let id = selectedID,
+              let idx = stops.firstIndex(where: { $0.id == id }) else {
+            posField.stringValue = String(format: "%.0f%%", (stops.first(where: { $0.id == selectedID })?.position ?? 0) * 100)
+            return
+        }
+        stops[idx].position = min(max(value / 100, 0), 1)
+        posSlider.doubleValue = stops[idx].position
+        posField.stringValue = String(format: "%.0f%%", stops[idx].position * 100)
+        needsDisplay = true
+        onStopsChanged?()
+    }
+
+    @objc private func copyCSS() {
+        let css = GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(css, forType: .string)
+        copyButton.title = "已复制"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.copyButton.title = "复制 CSS"
+        }
+    }
+
+    @objc private func addStopFromButton() { addStop(at: 0.5) }
+
+    private func addStop(at position: Double) {
+        guard stops.count < 8 else { return }
+        let color = GradientEngine.color(at: position, stops: stops, space: interpolation)
+        let stop = GradientStop(position: position, color: color)
+        stops.append(stop)
+        selectedID = stop.id
+        rebuildPreview()
+        onStopsChanged?()
+    }
+
+    @objc private func removeStop() {
+        guard let id = selectedID, stops.count > 2,
+              let idx = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops.remove(at: idx)
+        selectedID = stops.first?.id
+        rebuildPreview()
+        onStopsChanged?()
+    }
+
+    func controlTextDidChange(_ obj: Notification) {
+        guard let field = obj.object as? NSTextField else { return }
+        if field == hexField { hexChanged(); return }
+        // 实时解析，但不回写正在编辑的字段（避免光标跳动）；回车/失焦时再归一化
+        if field == angleField {
+            let raw = field.stringValue.replacingOccurrences(of: "°", with: "")
+            if let value = Double(raw) {
+                angle = min(max(value, 0), 360)
+                angleSlider.doubleValue = angle
+                rebuildPreviewNoRefresh()
+            }
+        } else if field == posField {
+            let raw = field.stringValue.replacingOccurrences(of: "%", with: "")
+            if let value = Double(raw), let id = selectedID,
+               let idx = stops.firstIndex(where: { $0.id == id }) {
+                stops[idx].position = min(max(value / 100, 0), 1)
+                posSlider.doubleValue = stops[idx].position
+                needsDisplay = true
+                onStopsChanged?()
+            }
+        }
+    }
+
+    /// 重建预览与 CSS，但不刷新输入框文本（实时输入时用）
+    private func rebuildPreviewNoRefresh() {
+        let w = Int(max(bounds.width, 400))
+        preview = GradientRenderer.image(width: w, height: 28, stops: stops, angle: angle,
+                                         kind: kind, space: interpolation)
+        cssLabel.stringValue = GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+        needsDisplay = true
+    }
+}
+
+// MARK: - 色板
+
+final class SwatchNSView: NSView {
+    var current: ColorModel { didSet { needsDisplay = true } }
+    var favorites: [ColorModel] { didSet { needsDisplay = true } }
+    var onPick: ((ColorModel) -> Void)?
+    /// 右键删除收藏色，回调参数是 favorites 中的下标（0 起）
+    var onRemove: ((Int) -> Void)?
+
+    private var items: [ColorModel] { [current] + favorites }
+    private let cell: CGFloat = 20
+    private let gap: CGFloat = 4
+    private let columns = 12
+
+    init(current: ColorModel, favorites: [ColorModel]) {
+        self.current = current
+        self.favorites = favorites
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let originY = bounds.height - cell
+        for (i, item) in items.enumerated() {
+            let col = i % columns
+            let row = i / columns
+            let rect = CGRect(x: CGFloat(col) * (cell + gap),
+                              y: originY - CGFloat(row) * (cell + gap),
+                              width: cell, height: cell)
+            colorlabCheckerboard(ctx, rect, cell: 7)
+            ctx.setFillColor(item.nsColor.cgColor)
+            ctx.fill(rect)
+            ctx.setStrokeColor(i == 0
+                ? NSColor.controlAccentColor.cgColor
+                : NSColor.secondaryLabelColor.withAlphaComponent(0.4).cgColor)
+            ctx.setLineWidth(i == 0 ? 1.6 : 0.5)
+            ctx.stroke(rect)
+        }
+    }
+
+    /// 命中色块索引（items 下标，0 = 当前色）
+    private func index(at event: NSEvent) -> Int? {
+        let p = convert(event.locationInWindow, from: nil)
+        let col = Int(p.x / (cell + gap))
+        // 第 r 行色块占 y ∈ [h-cell-r*(cell+gap), h-r*(cell+gap)]
+        // 反解行号：row = (h - p.y) / (cell+gap) 向下取整
+        let row = Int((bounds.height - p.y) / (cell + gap))
+        guard col >= 0, col < columns, row >= 0 else { return nil }
+        let index = row * columns + col
+        return index < items.count ? index : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let index = index(at: event) else { return }
+        onPick?(items[index])
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let index = index(at: event), index > 0 else { return }  // 第 0 格是当前色，不可删
+        let favIndex = index - 1
+        let menu = NSMenu()
+        let delete = NSMenuItem(title: "删除此收藏色", action: #selector(deleteFavorite(_:)), keyEquivalent: "")
+        delete.target = self
+        delete.tag = favIndex
+        menu.addItem(delete)
+        menu.addItem(NSMenuItem.separator())
+        let cancel = NSMenuItem(title: "取消", action: nil, keyEquivalent: "")
+        menu.addItem(cancel)
+        let p = convert(event.locationInWindow, from: nil)
+        menu.popUp(positioning: nil, at: p, in: self)
+    }
+
+    @objc private func deleteFavorite(_ item: NSMenuItem) {
+        onRemove?(item.tag)
+    }
+}

@@ -1,0 +1,20 @@
+# 构建产物
+build/
+.build/
+*.o
+*.swiftmodule
+
+# 二进制图标（由 Assets/make_icon.swift 现场生成）
+Assets/ColorLab.icns
+Assets/ColorLab.iconset/
+Assets/make_icon
+
+# macOS / 编辑器
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# 用户配置与密钥
+.env
+*.local
