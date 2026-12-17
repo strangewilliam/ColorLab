@@ -4,7 +4,7 @@ macOS 原生配色工具：十六进制转换、色轮 / RGB 滑块、屏幕吸�
 
 ## 下载
 
-从 [Releases](../../releases) 下载最新的 `ColorLab.app.zip`，解压后双击即可运行（macOS 13.0+，arm64）。
+从 [Releases](../../releases) 下载最新版本的 `ColorLab-vX.Y.Z.zip`（如 `ColorLab-v1.0.0.zip`），解压后双击即可运行（macOS 13.0+，arm64）。
 
 首次打开若被系统拦截，右键 →「打开」，或在「系统设置 → 隐私与安全性」中允许。应用为 ad-hoc 签名、无网络权限，所有计算在本地完成。
 
