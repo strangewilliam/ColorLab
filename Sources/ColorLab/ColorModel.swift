@@ -113,16 +113,15 @@ extension ColorModel {
     // MARK: - 收藏持久化（UserDefaults，跨启动保留）
 
     static let favoritesKey = "ColorLab.favorites.v1"
-    static let favoritesLimit = 36
 
-    /// 读取收藏；首次运行用预设色板初始化，之后用用户保存的列表
+    /// 读取收藏；首次运行用预设色板初始化，之后用用户保存的列表。数量不设上限。
     static func loadFavorites() -> [ColorModel] {
         let defaults = UserDefaults.standard
         guard let hexes = defaults.array(forKey: favoritesKey) as? [String] else {
             return presets
         }
         let list = hexes.compactMap { ColorModel(hex: $0) }
-        return list.isEmpty ? presets : Array(list.prefix(favoritesLimit))
+        return list.isEmpty ? presets : list
     }
 
     static func saveFavorites(_ list: [ColorModel]) {

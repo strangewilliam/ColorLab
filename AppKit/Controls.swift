@@ -380,6 +380,11 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
     var onCurrent: ((ColorModel) -> Void)?
     var onStopsChanged: (() -> Void)?
 
+    /// 当前渐变对应的 CSS（供外部复制）
+    var cssString: String {
+        GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+    }
+
     private var selectedID: UUID?
     private var angle: Double = 135
     private var interpolation: InterpolationSpace = .oklab
@@ -728,13 +733,29 @@ final class SwatchNSView: NSView {
     var current: ColorModel { didSet { needsDisplay = true } }
     var favorites: [ColorModel] { didSet { needsDisplay = true } }
     var onPick: ((ColorModel) -> Void)?
-    /// 右键删除收藏色，回调参数是 favorites 中的下标（0 起）
-    var onRemove: ((Int) -> Void)?
+    /// 批量删除收藏色，参数是 favorites 下标集合
+    var onRemoveMany: ((Set<Int>) -> Void)?
+    /// 拖拽移动收藏色（favorites 下标）
+    var onMove: ((Int, Int) -> Void)?
+    /// 清空全部收藏
+    var onClearAll: (() -> Void)?
 
     private var items: [ColorModel] { [current] + favorites }
     private let cell: CGFloat = 20
     private let gap: CGFloat = 4
     private let columns = 12
+
+    /// 选中项（items 下标，0 为当前色，不参与删除/排序）
+    private var selected: Set<Int> = []
+    private var anchor: Int?
+    private var dragFrom: Int?
+    private var dragMoved = false
+
+    /// 按收藏数量计算内容高度，供外层 NSScrollView 使用
+    var contentHeight: CGFloat {
+        let rows = max(1, (items.count + columns - 1) / columns)
+        return CGFloat(rows) * (cell + gap) + gap
+    }
 
     init(current: ColorModel, favorites: [ColorModel]) {
         self.current = current
@@ -756,10 +777,16 @@ final class SwatchNSView: NSView {
             colorlabCheckerboard(ctx, rect, cell: 7)
             ctx.setFillColor(item.nsColor.cgColor)
             ctx.fill(rect)
-            ctx.setStrokeColor(i == 0
-                ? NSColor.controlAccentColor.cgColor
-                : NSColor.secondaryLabelColor.withAlphaComponent(0.4).cgColor)
-            ctx.setLineWidth(i == 0 ? 1.6 : 0.5)
+            if selected.contains(i) {
+                ctx.setStrokeColor(NSColor.controlAccentColor.cgColor)
+                ctx.setLineWidth(2.4)
+            } else if i == 0 {
+                ctx.setStrokeColor(NSColor.controlAccentColor.cgColor)
+                ctx.setLineWidth(1.6)
+            } else {
+                ctx.setStrokeColor(NSColor.secondaryLabelColor.withAlphaComponent(0.4).cgColor)
+                ctx.setLineWidth(0.5)
+            }
             ctx.stroke(rect)
         }
     }
@@ -768,8 +795,6 @@ final class SwatchNSView: NSView {
     private func index(at event: NSEvent) -> Int? {
         let p = convert(event.locationInWindow, from: nil)
         let col = Int(p.x / (cell + gap))
-        // 第 r 行色块占 y ∈ [h-cell-r*(cell+gap), h-r*(cell+gap)]
-        // 反解行号：row = (h - p.y) / (cell+gap) 向下取整
         let row = Int((bounds.height - p.y) / (cell + gap))
         guard col >= 0, col < columns, row >= 0 else { return nil }
         let index = row * columns + col
@@ -778,25 +803,93 @@ final class SwatchNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let index = index(at: event) else { return }
+        let flags = event.modifierFlags
+        if flags.contains(.command) {
+            if index > 0 {
+                if selected.contains(index) { selected.remove(index) } else { selected.insert(index) }
+                anchor = index
+                needsDisplay = true
+            }
+            return
+        }
+        if flags.contains(.shift), let a = anchor {
+            let lo = min(a, max(1, index)), hi = max(a, index)
+            selected = Set(lo...hi).filter { $0 > 0 && $0 < items.count }
+            needsDisplay = true
+            return
+        }
+        // 普通点击：先记为拖拽候选，mouseUp 时若未移动则单选并取色
+        dragFrom = index
+        dragMoved = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let from = dragFrom, from > 0, let to = index(at: event), to > 0, to != from else { return }
+        dragMoved = true
+        onMove?(from - 1, to - 1)
+        selected = [to]
+        anchor = to
+        dragFrom = to
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { dragFrom = nil }
+        if dragMoved { return }
+        guard let index = index(at: event) else { return }
+        if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.shift) { return }
+        selected = [index]
+        anchor = index
+        needsDisplay = true
         onPick?(items[index])
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let index = index(at: event), index > 0 else { return }  // 第 0 格是当前色，不可删
-        let favIndex = index - 1
+        guard let index = index(at: event), index > 0 else { return }
+        if !selected.contains(index) {
+            selected = [index]
+            anchor = index
+            needsDisplay = true
+        }
+        let favIndices = selected.filter { $0 > 0 }.map { $0 - 1 }.sorted()
+        pendingDelete = Set(favIndices)
         let menu = NSMenu()
-        let delete = NSMenuItem(title: "删除此收藏色", action: #selector(deleteFavorite(_:)), keyEquivalent: "")
-        delete.target = self
-        delete.tag = favIndex
-        menu.addItem(delete)
+        if !favIndices.isEmpty {
+            let del = NSMenuItem(title: "删除选中（\(favIndices.count)）", action: #selector(deleteSelected(_:)), keyEquivalent: "")
+            del.target = self
+            menu.addItem(del)
+        }
+        let clear = NSMenuItem(title: "清空全部收藏", action: #selector(clearAll(_:)), keyEquivalent: "")
+        clear.target = self
+        menu.addItem(clear)
+        let deselect = NSMenuItem(title: "取消选择", action: #selector(deselectAll(_:)), keyEquivalent: "")
+        deselect.target = self
+        menu.addItem(deselect)
         menu.addItem(NSMenuItem.separator())
-        let cancel = NSMenuItem(title: "取消", action: nil, keyEquivalent: "")
-        menu.addItem(cancel)
+        menu.addItem(NSMenuItem(title: "取消", action: nil, keyEquivalent: ""))
         let p = convert(event.locationInWindow, from: nil)
         menu.popUp(positioning: nil, at: p, in: self)
     }
 
-    @objc private func deleteFavorite(_ item: NSMenuItem) {
-        onRemove?(item.tag)
+    /// 右键菜单把当前选中集合存到 tag，供 action 读取
+    private var pendingDelete: Set<Int> = []
+
+    @objc private func deleteSelected(_ item: NSMenuItem) {
+        onRemoveMany?(pendingDelete)
+    }
+
+    @objc private func clearAll(_ item: NSMenuItem) { onClearAll?() }
+
+    @objc private func deselectAll(_ item: NSMenuItem) {
+        selected.removeAll()
+        anchor = nil
+        needsDisplay = true
+    }
+
+    /// 收藏变动后由外部调用，清理已失效的选中下标
+    func resetSelection() {
+        selected.removeAll()
+        anchor = nil
+        needsDisplay = true
     }
 }

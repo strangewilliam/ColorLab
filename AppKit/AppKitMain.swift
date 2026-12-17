@@ -52,8 +52,6 @@ final class RootView: NSView, NSTextFieldDelegate {
     private var favorites: [ColorModel] = ColorModel.loadFavorites()
     private var mode = 0
 
-    private let initialColor = ColorModel(hex: "#156082")!
-
     private let modeSegment = NSSegmentedControl(
         labels: ["色轮", "滑块", "色度图"], trackingMode: .selectOne, target: nil, action: nil)
     private let expandButton = NSButton(title: "放大", target: nil, action: nil)
@@ -101,11 +99,13 @@ final class RootView: NSView, NSTextFieldDelegate {
 
     private let swatchTitle = NSTextField(labelWithString: "色板")
     private let swatchAdd = NSButton(title: "+ 收藏当前色", target: nil, action: nil)
+    private let swatchClear = NSButton(title: "清空全部", target: nil, action: nil)
     private let swatches: SwatchNSView
+    private let swatchScroll = NSScrollView()
 
     private let metricLabels: [NSTextField]
-    private let cancelButton = NSButton(title: "取消", target: nil, action: nil)
-    private let okButton = NSButton(title: "好", target: nil, action: nil)
+    private let copyHexButton = NSButton(title: "复制 HEX", target: nil, action: nil)
+    private let copyCssButton = NSButton(title: "复制 CSS", target: nil, action: nil)
     private let sampler = AppKitScreenSampler()
 
     override init(frame frameRect: NSRect) {
@@ -122,6 +122,10 @@ final class RootView: NSView, NSTextFieldDelegate {
         swatches = SwatchNSView(current: current, favorites: favorites)
         metricLabels = (0..<8).map { _ in NSTextField(labelWithString: "") }
         super.init(frame: frameRect)
+        swatchScroll.documentView = swatches
+        swatchScroll.hasVerticalScroller = true
+        swatchScroll.autohidesScrollers = true
+        swatchScroll.drawsBackground = false
         setup()
     }
 
@@ -246,9 +250,16 @@ final class RootView: NSView, NSTextFieldDelegate {
         swatchAdd.target = self
         swatchAdd.action = #selector(addFavorite)
         addSubview(swatchAdd)
+        swatchClear.bezelStyle = .rounded
+        swatchClear.target = self
+        swatchClear.action = #selector(clearAllFavorites)
+        swatchClear.toolTip = "清空全部收藏色（收藏数量无上限）"
+        addSubview(swatchClear)
         swatches.onPick = { [weak self] color in self?.apply(color) }
-        swatches.onRemove = { [weak self] index in self?.removeFavorite(at: index) }
-        addSubview(swatches)
+        swatches.onRemoveMany = { [weak self] indices in self?.removeFavorites(at: indices) }
+        swatches.onMove = { [weak self] from, to in self?.moveFavorite(from: from, to: to) }
+        swatches.onClearAll = { [weak self] in self?.clearAllFavorites() }
+        addSubview(swatchScroll)
 
         for label in metricLabels {
             label.font = .systemFont(ofSize: 11)
@@ -256,15 +267,17 @@ final class RootView: NSView, NSTextFieldDelegate {
             addSubview(label)
         }
 
-        cancelButton.bezelStyle = .rounded
-        cancelButton.target = self
-        cancelButton.action = #selector(cancel)
-        addSubview(cancelButton)
-        okButton.bezelStyle = .rounded
-        okButton.target = self
-        okButton.action = #selector(ok)
-        okButton.keyEquivalent = "\r"
-        addSubview(okButton)
+        copyHexButton.bezelStyle = .rounded
+        copyHexButton.target = self
+        copyHexButton.action = #selector(copyHex)
+        copyHexButton.toolTip = "复制当前颜色到剪贴板"
+        addSubview(copyHexButton)
+        copyCssButton.bezelStyle = .rounded
+        copyCssButton.target = self
+        copyCssButton.action = #selector(copyCss)
+        copyCssButton.toolTip = "复制当前渐变的 CSS"
+        copyCssButton.keyEquivalent = "\r"
+        addSubview(copyCssButton)
 
         sampler.onSample = { [weak self] nsColor in
             guard let srgb = nsColor.usingColorSpace(.sRGB) else { return }
@@ -348,10 +361,13 @@ final class RootView: NSView, NSTextFieldDelegate {
         // 渐变编辑器
         gradientView.frame = NSRect(x: 0, y: h - 456 - 196, width: w, height: 196)
 
-        // 色板（高度 100，可容纳当前色 + 36 收藏 = 37 格，4 行 × 12 列）
-        place(swatchTitle, x: 0, top: 662, width: 200, height: 18, parentHeight: h)
-        place(swatchAdd, x: w - 120, top: 660, width: 120, height: 20, parentHeight: h)
-        swatches.frame = NSRect(x: 0, y: h - 686 - 100, width: w, height: 100)
+        // 色板：固定可视高度，内容超出时滚动（收藏数量无上限）
+        place(swatchTitle, x: 0, top: 662, width: 180, height: 18, parentHeight: h)
+        place(swatchAdd, x: w - 210, top: 660, width: 120, height: 20, parentHeight: h)
+        place(swatchClear, x: w - 82, top: 660, width: 82, height: 20, parentHeight: h)
+        swatchScroll.frame = NSRect(x: 0, y: h - 686 - 100, width: w, height: 100)
+        swatches.frame = NSRect(x: 0, y: 0, width: w - 12,
+                                height: max(100, swatches.contentHeight))
 
         // 数值面板：两行 × 4 项（标签 + 值成对），idx 最大 7 不越界
         let metricTop: CGFloat = 798
@@ -365,8 +381,8 @@ final class RootView: NSView, NSTextFieldDelegate {
             }
         }
 
-        place(cancelButton, x: w - 156, top: 872, width: 68, height: 24, parentHeight: h)
-        place(okButton, x: w - 80, top: 872, width: 80, height: 24, parentHeight: h)
+        place(copyHexButton, x: w - 236, top: 872, width: 100, height: 24, parentHeight: h)
+        place(copyCssButton, x: w - 128, top: 872, width: 128, height: 24, parentHeight: h)
     }
 
     // MARK: - 状态同步
@@ -559,24 +575,48 @@ final class RootView: NSView, NSTextFieldDelegate {
             flashSwatchHint("此色已在收藏中")
             return
         }
-        guard favorites.count < ColorModel.favoritesLimit else {
-            // 满额时不再静默挤掉旧色，明确提示用户先删除
-            flashSwatchHint("收藏已满（上限 \(ColorModel.favoritesLimit)），右键色块可删除")
-            return
-        }
+        // 收藏数量无上限
         favorites.insert(current, at: 0)
-        ColorModel.saveFavorites(favorites)
-        swatches.favorites = favorites
+        persistFavorites()
         flashSwatchHint("已收藏 · 共 \(favorites.count) 个")
     }
 
-    /// 删除指定下标的收藏色（右键菜单触发）
-    private func removeFavorite(at index: Int) {
-        guard index >= 0, index < favorites.count else { return }
-        favorites.remove(at: index)
+    /// 批量删除收藏色（右键多选后触发）
+    private func removeFavorites(at indices: Set<Int>) {
+        let valid = indices.filter { $0 >= 0 && $0 < favorites.count }.sorted(by: >)
+        guard !valid.isEmpty else { return }
+        for i in valid { favorites.remove(at: i) }
+        persistFavorites()
+        flashSwatchHint("已删除 \(valid.count) 个 · 共 \(favorites.count) 个")
+    }
+
+    /// 拖拽移动收藏色排序
+    private func moveFavorite(from: Int, to: Int) {
+        guard from >= 0, from < favorites.count, to >= 0, to < favorites.count, from != to else { return }
+        let color = favorites.remove(at: from)
+        favorites.insert(color, at: to)
+        persistFavorites()
+        flashSwatchHint("已移动 · 共 \(favorites.count) 个")
+    }
+
+    /// 清空全部收藏
+    @objc private func clearAllFavorites() {
+        guard !favorites.isEmpty else {
+            flashSwatchHint("收藏列表已是空的")
+            return
+        }
+        let count = favorites.count
+        favorites.removeAll()
+        persistFavorites()
+        flashSwatchHint("已清空 \(count) 个收藏")
+    }
+
+    /// 统一持久化并刷新色板视图与选中状态
+    private func persistFavorites() {
         ColorModel.saveFavorites(favorites)
         swatches.favorites = favorites
-        flashSwatchHint("已删除 · 共 \(favorites.count) 个")
+        swatches.resetSelection()
+        needsLayout = true
     }
 
     /// 在色板标题处短暂显示提示
@@ -620,12 +660,32 @@ final class RootView: NSView, NSTextFieldDelegate {
         bigGamut = big
     }
 
-    @objc private func cancel() {
-        apply(initialColor)
-        window?.close()
+    /// 复制当前颜色 Hex 到剪贴板
+    @objc private func copyHex() {
+        copyToPasteboard(current.hex)
+        flashCopyHint("已复制 \(current.hex)")
     }
 
-    @objc private func ok() { window?.close() }
+    /// 复制当前渐变 CSS 到剪贴板
+    @objc private func copyCss() {
+        copyToPasteboard(gradientView.cssString)
+        flashCopyHint("已复制渐变 CSS")
+    }
+
+    private func copyToPasteboard(_ text: String) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+    }
+
+    /// 在复制按钮处短暂显示反馈
+    private func flashCopyHint(_ text: String) {
+        let original = copyCssButton.title
+        copyCssButton.title = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            self?.copyCssButton.title = original
+        }
+    }
 }
 
 extension ColorSpaceGamut {
