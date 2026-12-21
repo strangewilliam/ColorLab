@@ -928,7 +928,11 @@ final class HarmonyNSView: NSView {
     var base: ColorModel { didSet { rebuildRing(); needsDisplay = true } }
     var scheme: HarmonyScheme = .complementary { didSet { needsDisplay = true } }
     var onPick: ((ColorModel) -> Void)?
+    /// 拖动色环节点旋转整个配色方案时回调新的基准色
+    var onBaseChange: ((ColorModel) -> Void)?
 
+    private var dragIndex: Int?
+    private var dragMoved = false
     private var ring: CGImage?
     private var ringSaturation: Double = 1
     private var ringBrightness: Double = 1
@@ -967,6 +971,17 @@ final class HarmonyNSView: NSView {
         let colors = ColorHarmony.colors(for: base, scheme: scheme)
         let angles = ColorHarmony.hueAngles(for: base, scheme: scheme)
         return zip(angles, colors).map { ($0, $1) }
+    }
+
+    /// 第 i 个节点在视图中的坐标（单色系用不同半径避免重叠）
+    private func nodePoint(_ i: Int, angle: Double, g: (rect: CGRect, outer: CGFloat, inner: CGFloat)) -> CGPoint {
+        let cx = g.rect.midX, cy = g.rect.midY
+        let mid = (g.outer + g.inner) / 2
+        let r = (scheme == .monochromatic)
+            ? g.inner + (g.outer - g.inner) * (0.2 + 0.2 * Double(i))
+            : mid
+        let a = angle * Double.pi / 180
+        return CGPoint(x: cx + cos(a) * r, y: cy + sin(a) * r)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -1009,12 +1024,7 @@ final class HarmonyNSView: NSView {
 
         // 各配色节点
         for (i, node) in ns.enumerated() {
-            let a = node.angle * Double.pi / 180
-            // 单色系色相相同，用半径错开避免重叠
-            let r = (scheme == .monochromatic)
-                ? g.inner + (g.outer - g.inner) * (0.2 + 0.2 * Double(i))
-                : mid
-            let p = CGPoint(x: cx + cos(a) * r, y: cy + sin(a) * r)
+            let p = nodePoint(i, angle: node.angle, g: g)
             let dotR: CGFloat = 9
             let dot = CGRect(x: p.x - dotR, y: p.y - dotR, width: dotR * 2, height: dotR * 2)
             ctx.setFillColor(node.color.nsColor.cgColor)
@@ -1048,20 +1058,50 @@ final class HarmonyNSView: NSView {
         ctx.strokeEllipse(in: centerRect)
     }
 
+    private func nodeIndex(at event: NSEvent) -> (index: Int, dist: CGFloat)? {
+        let p = convert(event.locationInWindow, from: nil)
+        let g = geometry
+        var best: (index: Int, dist: CGFloat)?
+        for (i, node) in nodes.enumerated() {
+            let np = nodePoint(i, angle: node.angle, g: g)
+            let d = hypot(p.x - np.x, p.y - np.y)
+            if best == nil || d < best!.dist { best = (i, d) }
+        }
+        return best
+    }
+
     override func mouseDown(with event: NSEvent) {
+        guard let hit = nodeIndex(at: event), hit.dist < 18 else { return }
+        dragIndex = hit.index
+        dragMoved = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let i = dragIndex else { return }
+        dragMoved = true
         let p = convert(event.locationInWindow, from: nil)
         let g = geometry
         let cx = g.rect.midX, cy = g.rect.midY
-        let mid = (g.outer + g.inner) / 2
-        var best: (dist: CGFloat, color: ColorModel)?
-        for node in nodes {
-            let a = node.angle * Double.pi / 180
-            let np = CGPoint(x: cx + cos(a) * mid, y: cy + sin(a) * mid)
-            let d = hypot(p.x - np.x, p.y - np.y)
-            if best == nil || d < best!.dist { best = (d, node.color) }
-        }
-        if let best, best.dist < 18 {
-            onPick?(best.color)
+        var a = atan2(p.y - cy, p.x - cx) * 180 / Double.pi
+        if a < 0 { a += 360 }
+        // 该节点相对基准色的角偏移；拖动它即整体旋转配色
+        let offsets = scheme.hueOffsets
+        let offset = i < offsets.count ? offsets[i] : 0
+        var baseHue = a - offset
+        baseHue = baseHue.truncatingRemainder(dividingBy: 360)
+        if baseHue < 0 { baseHue += 360 }
+        let hsv = base.hsv
+        let newBase = ColorModel(hsv: HSV(h: baseHue, s: hsv.s, v: hsv.v), alpha: base.alpha)
+        onBaseChange?(newBase)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let i = dragIndex else { return }
+        let wasDrag = dragMoved
+        dragIndex = nil
+        dragMoved = false
+        if !wasDrag, i < nodes.count {
+            onPick?(nodes[i].color)
         }
     }
 }

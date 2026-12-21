@@ -189,6 +189,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmonyNote.lineBreakMode = .byTruncatingTail
         addSubview(harmonyNote)
         harmony.onPick = { [weak self] color in self?.apply(color) }
+        harmony.onBaseChange = { [weak self] color in self?.apply(color) }
         addSubview(harmony)
         harmonySwatches.onPick = { [weak self] color in self?.apply(color) }
         harmonySwatches.onFavorite = { [weak self] color in self?.favoriteColor(color) }
@@ -366,11 +367,15 @@ final class RootView: NSView, NSTextFieldDelegate {
             place(channelSliders[i], x: 44, top: top, width: w - 118, height: 22, parentHeight: h)
             place(channelFields[i], x: w - 66, top: top, width: 58, height: 22, parentHeight: h)
         }
-        // 明度条：色轮模式放色轮下方整条，滑块模式放 RGB 下方
+        // 明度条：色轮模式放色轮下方整条，滑块模式放 RGB 下方，色环模式放右侧控制区
         if mode == 0 {
             place(brightnessLabel, x: 0, top: 360, width: 70, height: 20, parentHeight: h)
             place(brightnessValue, x: w - 60, top: 360, width: 60, height: 20, parentHeight: h)
             place(brightnessSlider, x: 0, top: 380, width: w, height: 22, parentHeight: h)
+        } else if mode == 3 {
+            place(brightnessLabel, x: 330, top: 178, width: 70, height: 20, parentHeight: h)
+            place(brightnessValue, x: w - 60, top: 178, width: 60, height: 20, parentHeight: h)
+            place(brightnessSlider, x: 330, top: 202, width: w - 340, height: 22, parentHeight: h)
         } else {
             place(brightnessLabel, x: 0, top: 254, width: 40, height: 22, parentHeight: h)
             place(brightnessValue, x: w - 66, top: 254, width: 58, height: 22, parentHeight: h)
@@ -538,7 +543,7 @@ final class RootView: NSView, NSTextFieldDelegate {
             channelSliders[i].isHidden = mode != 1
             channelFields[i].isHidden = mode != 1
         }
-        let showBrightness = mode == 0 || mode == 1
+        let showBrightness = mode == 0 || mode == 1 || mode == 3
         brightnessLabel.isHidden = !showBrightness
         brightnessValue.isHidden = !showBrightness
         brightnessSlider.isHidden = !showBrightness
