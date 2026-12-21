@@ -190,6 +190,8 @@ final class GamutNSView: NSView {
     /// 取色时光标处的精确 xy。绘制标记点用它，避免 xy→RGB→xy 往返误差导致圆圈偏离光标。
     /// 由外部改色（hex/色轮/滑块）时置 nil，回退到 color.chromaticity。
     var markerXY: xyPoint? { didSet { needsDisplay = true } }
+    /// 渐变各色标在色度图上的位置（带序号显示）
+    var stopMarkers: [ColorModel] = [] { didSet { needsDisplay = true } }
     var onColor: ((ColorModel, xyPoint) -> Void)?
 
     // 缩放与平移（归一化坐标）。zoom=1 显示完整马蹄图，可放大到 12 倍。
@@ -283,9 +285,14 @@ final class GamutNSView: NSView {
             let p = point(ColorTemperature.planckianLocus(Double(k)))
             if first { locusPath.move(to: p); first = false } else { locusPath.addLine(to: p) }
         }
-        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.8).cgColor)
-        ctx.setLineWidth(1.2)
+        // 先画浅色托底，再画黑色实线，保证在任何底图上都看得清
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.45).cgColor)
+        ctx.setLineWidth(3.2)
         ctx.setLineDash(phase: 0, lengths: [4, 3])
+        ctx.addPath(locusPath)
+        ctx.strokePath()
+        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.9).cgColor)
+        ctx.setLineWidth(1.4)
         ctx.addPath(locusPath)
         ctx.strokePath()
         ctx.setLineDash(phase: 0, lengths: [])
@@ -341,6 +348,28 @@ final class GamutNSView: NSView {
         ctx.setStrokeColor(color.contrastNSColor.cgColor)
         ctx.setLineWidth(2)
         ctx.strokeEllipse(in: CGRect(x: cp.x - 6, y: cp.y - 6, width: 12, height: 12))
+
+        // 渐变各色标：带序号的小圆点，直观显示过渡路径经过的色度位置
+        for (i, stop) in stopMarkers.enumerated() {
+            let sp = point(stop.chromaticity)
+            let r: CGFloat = 7
+            let dot = CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)
+            ctx.setFillColor(stop.nsColor.cgColor)
+            ctx.fillEllipse(in: dot)
+            ctx.setStrokeColor(NSColor.white.cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.strokeEllipse(in: dot)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+            ctx.setLineWidth(0.6)
+            ctx.strokeEllipse(in: dot)
+            let num = "\(i + 1)" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 8),
+                .foregroundColor: stop.contrastNSColor
+            ]
+            let ts = num.size(withAttributes: attrs)
+            num.draw(at: CGPoint(x: sp.x - ts.width / 2, y: sp.y - ts.height / 2), withAttributes: attrs)
+        }
     }
 
     private var dragStart: NSPoint?
@@ -352,6 +381,11 @@ final class GamutNSView: NSView {
         // 按住 Option 或空格拖拽平移，否则取色
         if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
             panStart = pan
+        } else if let hit = hitStop(at: p) {
+            // 点渐变色标圆点：直接取该色标颜色
+            markerXY = hit.1
+            color = hit.0
+            onColor?(hit.0, hit.1)
         } else {
             pick(p)
         }
@@ -363,6 +397,10 @@ final class GamutNSView: NSView {
             let r = plotRect
             pan = CGPoint(x: panStart!.x + (p.x - dragStart!.x) / max(r.width, 1) / zoom,
                           y: panStart!.y + (p.y - dragStart!.y) / max(r.height, 1) / zoom)
+        } else if let hit = hitStop(at: p) {
+            markerXY = hit.1
+            color = hit.0
+            onColor?(hit.0, hit.1)
         } else {
             pick(p)
         }
@@ -381,6 +419,17 @@ final class GamutNSView: NSView {
         zoom = min(max(zoom * factor, 1), 16)
         let after = normalized(xy(from: p))
         pan = CGPoint(x: pan.x + (before.x - after.x), y: pan.y + (before.y - after.y))
+    }
+
+    /// 命中渐变色标圆点（视图坐标），返回色标颜色与其精确 xy
+    private func hitStop(at p: NSPoint) -> (ColorModel, xyPoint)? {
+        for stop in stopMarkers {
+            let sp = point(stop.chromaticity)
+            if hypot(p.x - sp.x, p.y - sp.y) < 9 {
+                return (stop, stop.chromaticity)
+            }
+        }
+        return nil
     }
 
     private func pick(_ p: NSPoint) {

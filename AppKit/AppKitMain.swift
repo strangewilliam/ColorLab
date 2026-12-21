@@ -282,6 +282,7 @@ final class RootView: NSView, NSTextFieldDelegate {
             guard let self else { return }
             self.stops = self.gradientView.stops
             self.syncWheelMarkers()
+            self.syncGamutMarkers()
         }
         addSubview(gradientView)
 
@@ -376,6 +377,13 @@ final class RootView: NSView, NSTextFieldDelegate {
             place(brightnessLabel, x: 330, top: 178, width: 70, height: 20, parentHeight: h)
             place(brightnessValue, x: w - 60, top: 178, width: 60, height: 20, parentHeight: h)
             place(brightnessSlider, x: 330, top: 202, width: w - 340, height: 22, parentHeight: h)
+        } else if mode == 2 {
+            // 色度图模式：明度条放右侧控制区底部（色温/Duv/提示之下）
+            let bx: CGFloat = 320 + 10
+            let bw: CGFloat = w - bx
+            place(brightnessLabel, x: bx, top: 350, width: 70, height: 18, parentHeight: h)
+            place(brightnessValue, x: w - 56, top: 350, width: 56, height: 18, parentHeight: h)
+            place(brightnessSlider, x: bx, top: 370, width: bw, height: 20, parentHeight: h)
         } else {
             place(brightnessLabel, x: 0, top: 254, width: 40, height: 22, parentHeight: h)
             place(brightnessValue, x: w - 66, top: 254, width: 58, height: 22, parentHeight: h)
@@ -443,6 +451,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         current = model
         wheel.color = model
         syncWheelMarkers()
+        syncGamutMarkers()
         harmony.base = model
         refreshHarmony()
         gamut.color = model
@@ -468,6 +477,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         hexField.stringValue = current.hex
         hexNote.stringValue = "RGBA / HEX"
         syncWheelMarkers()
+        syncGamutMarkers()
         harmony.base = current
         refreshHarmony()
         gamutSegment.selectedSegment = gamut.gamut.rawIndex
@@ -543,7 +553,7 @@ final class RootView: NSView, NSTextFieldDelegate {
             channelSliders[i].isHidden = mode != 1
             channelFields[i].isHidden = mode != 1
         }
-        let showBrightness = mode == 0 || mode == 1 || mode == 3
+        let showBrightness = mode == 0 || mode == 1 || mode == 2 || mode == 3
         brightnessLabel.isHidden = !showBrightness
         brightnessValue.isHidden = !showBrightness
         brightnessSlider.isHidden = !showBrightness
@@ -598,6 +608,13 @@ final class RootView: NSView, NSTextFieldDelegate {
     /// 把当前渐变的各色标位置标注到色轮上
     private func syncWheelMarkers() {
         wheel.markers = gradientView.stops.map { $0.color }
+    }
+
+    /// 把当前渐变的各色标位置标注到色度图上（主图 + 放大图）
+    private func syncGamutMarkers() {
+        let colors = gradientView.stops.map { $0.color }
+        gamut.stopMarkers = colors
+        bigGamut?.stopMarkers = colors
     }
 
     /// 解析百分比输入（支持 0–100，可带 %），越界夹到 0–1，非法返回 nil
@@ -789,6 +806,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         big.gamut = gamut.gamut
         big.kelvin = gamut.kelvin
         big.duv = gamut.duv
+        big.stopMarkers = gamut.stopMarkers
         // 自适应铺满整个内容区，窗口缩放时图跟随
         big.frame = win.contentView!.bounds
         big.autoresizingMask = [.width, .height]
