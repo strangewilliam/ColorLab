@@ -174,6 +174,11 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(wheel)
 
         gamut.onColor = { [weak self] color, xy in self?.apply(color, markerXY: xy) }
+        gamut.onStopDrag = { [weak self] index, color, xy in
+            guard let self else { return }
+            self.gradientView.setStopColor(at: index, color: color)
+            self.apply(color, markerXY: xy)
+        }
         addSubview(gamut)
 
         // 色环：方案选择、说明、配色环、配色色块
@@ -613,8 +618,8 @@ final class RootView: NSView, NSTextFieldDelegate {
     /// 把当前渐变的各色标位置标注到色度图上（主图 + 放大图）
     private func syncGamutMarkers() {
         let colors = gradientView.stops.map { $0.color }
-        gamut.stopMarkers = colors
-        bigGamut?.stopMarkers = colors
+        gamut.setStopMarkers(colors)
+        bigGamut?.setStopMarkers(colors)
     }
 
     /// 解析百分比输入（支持 0–100，可带 %），越界夹到 0–1，非法返回 nil
@@ -806,11 +811,16 @@ final class RootView: NSView, NSTextFieldDelegate {
         big.gamut = gamut.gamut
         big.kelvin = gamut.kelvin
         big.duv = gamut.duv
-        big.stopMarkers = gamut.stopMarkers
+        big.setStopMarkers(gamut.stopMarkers)
         // 自适应铺满整个内容区，窗口缩放时图跟随
         big.frame = win.contentView!.bounds
         big.autoresizingMask = [.width, .height]
         big.onColor = { [weak self] color, xy in self?.apply(color, markerXY: xy) }
+        big.onStopDrag = { [weak self] index, color, xy in
+            guard let self else { return }
+            self.gradientView.setStopColor(at: index, color: color)
+            self.apply(color, markerXY: xy)
+        }
         win.contentView?.addSubview(big)
         win.center()
         win.makeKeyAndOrderFront(nil)

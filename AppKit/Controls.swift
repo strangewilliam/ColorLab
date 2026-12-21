@@ -192,7 +192,20 @@ final class GamutNSView: NSView {
     var markerXY: xyPoint? { didSet { needsDisplay = true } }
     /// 渐变各色标在色度图上的位置（带序号显示）
     var stopMarkers: [ColorModel] = [] { didSet { needsDisplay = true } }
+    /// 各序号圆点的精确 xy（拖动时记录光标坐标，避免颜色反算的往返误差）；nil 表示回退到色标颜色反算
+    private var stopXYs: [xyPoint?] = []
+    private var draggingStop = false
+    /// 拖动序号圆点：回调下标、颜色、精确 xy
+    var onStopDrag: ((Int, ColorModel, xyPoint) -> Void)?
     var onColor: ((ColorModel, xyPoint) -> Void)?
+
+    /// 用渐变色标刷新标记；非拖动状态下重置精确 xy（外部改色时圆点回到颜色对应的色度位置）
+    func setStopMarkers(_ colors: [ColorModel]) {
+        if colors.count != stopXYs.count || !draggingStop {
+            stopXYs = Array(repeating: nil, count: colors.count)
+        }
+        stopMarkers = colors
+    }
 
     // 缩放与平移（归一化坐标）。zoom=1 显示完整马蹄图，可放大到 12 倍。
     var zoom: CGFloat = 1 { didSet { needsDisplay = true } }
@@ -351,7 +364,8 @@ final class GamutNSView: NSView {
 
         // 渐变各色标：带序号的小圆点，直观显示过渡路径经过的色度位置
         for (i, stop) in stopMarkers.enumerated() {
-            let sp = point(stop.chromaticity)
+            let xy = stopXYs[i] ?? stop.chromaticity
+            let sp = point(xy)
             let r: CGFloat = 7
             let dot = CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)
             ctx.setFillColor(stop.nsColor.cgColor)
@@ -374,18 +388,25 @@ final class GamutNSView: NSView {
 
     private var dragStart: NSPoint?
     private var panStart: CGPoint?
+    private var dragStopIndex: Int?
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         dragStart = p
-        // 按住 Option 或空格拖拽平移，否则取色
+        // 按住 Option 或 Command 拖拽平移；否则命中序号圆点则进入拖动
         if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
             panStart = pan
         } else if let hit = hitStop(at: p) {
-            // 点渐变色标圆点：直接取该色标颜色
-            markerXY = hit.1
-            color = hit.0
-            onColor?(hit.0, hit.1)
+            dragStopIndex = hit.index
+            draggingStop = true
+            // 圆点中心立即对齐光标（精确 xy），实现"跟手"
+            let target = xy(from: p)
+            stopXYs[hit.index] = target
+            markerXY = target
+            color = hit.color
+            onColor?(hit.color, target)
+            onStopDrag?(hit.index, hit.color, target)
+            needsDisplay = true
         } else {
             pick(p)
         }
@@ -397,16 +418,26 @@ final class GamutNSView: NSView {
             let r = plotRect
             pan = CGPoint(x: panStart!.x + (p.x - dragStart!.x) / max(r.width, 1) / zoom,
                           y: panStart!.y + (p.y - dragStart!.y) / max(r.height, 1) / zoom)
-        } else if let hit = hitStop(at: p) {
-            markerXY = hit.1
-            color = hit.0
-            onColor?(hit.0, hit.1)
+        } else if let idx = dragStopIndex {
+            // 序号圆点跟随光标，实时改写对应渐变色标颜色
+            let target = xy(from: p)
+            stopXYs[idx] = target
+            let model = ColorModel(rgb: ColorScience.xyToDisplayRGB(target), alpha: stopMarkers[idx].alpha)
+            color = model
+            markerXY = target
+            onColor?(model, target)
+            onStopDrag?(idx, model, target)
+            needsDisplay = true
         } else {
             pick(p)
         }
     }
 
     override func mouseUp(with event: NSEvent) {
+        if dragStopIndex != nil {
+            draggingStop = false
+            dragStopIndex = nil
+        }
         dragStart = nil
         panStart = nil
     }
@@ -421,12 +452,13 @@ final class GamutNSView: NSView {
         pan = CGPoint(x: pan.x + (before.x - after.x), y: pan.y + (before.y - after.y))
     }
 
-    /// 命中渐变色标圆点（视图坐标），返回色标颜色与其精确 xy
-    private func hitStop(at p: NSPoint) -> (ColorModel, xyPoint)? {
-        for stop in stopMarkers {
-            let sp = point(stop.chromaticity)
-            if hypot(p.x - sp.x, p.y - sp.y) < 9 {
-                return (stop, stop.chromaticity)
+    /// 命中渐变色标圆点（视图坐标），返回下标、颜色与当前精确 xy
+    private func hitStop(at p: NSPoint) -> (index: Int, color: ColorModel, xy: xyPoint)? {
+        for (i, stop) in stopMarkers.enumerated() {
+            let xy = stopXYs[i] ?? stop.chromaticity
+            let sp = point(xy)
+            if hypot(p.x - sp.x, p.y - sp.y) < 10 {
+                return (i, stop, xy)
             }
         }
         return nil
@@ -460,6 +492,17 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
     /// 当前渐变对应的 CSS（供外部复制）
     var cssString: String {
         GradientEngine.css(stops: stops, angle: angle, kind: kind, space: interpolation)
+    }
+
+    /// 由色度图拖动序号圆点触发：改写指定下标色标的颜色并刷新预览
+    func setStopColor(at index: Int, color: ColorModel) {
+        guard index >= 0, index < stops.count else { return }
+        stops[index].color = color
+        if selectedID == stops[index].id {
+            hexField.stringValue = color.hex
+        }
+        rebuildPreview()
+        onStopsChanged?()
     }
 
     private var selectedID: UUID?
