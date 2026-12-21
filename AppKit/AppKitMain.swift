@@ -93,7 +93,7 @@ final class RootView: NSView, NSTextFieldDelegate {
     private let gamutHint = NSTextField(labelWithString: "滚轮缩放 · ⌥拖拽平移 · 点击取色")
 
     private let opacityLabel = NSTextField(labelWithString: "不透明度")
-    private let opacityValue = NSTextField(labelWithString: "100%")
+    private let opacityValue = NSTextField()
     private let opacitySlider: ValueSliderNSView
 
     private let gradientView: GradientNSView
@@ -241,6 +241,10 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(opacityLabel)
         opacityValue.font = .systemFont(ofSize: 11)
         opacityValue.alignment = .right
+        opacityValue.delegate = self
+        opacityValue.target = self
+        opacityValue.action = #selector(opacityValueChanged)
+        opacityValue.toolTip = "不透明度 0–100%，可直接输入"
         addSubview(opacityValue)
         opacitySlider.onChange = { [weak self] value in
             guard let self = self else { return }
@@ -415,7 +419,9 @@ final class RootView: NSView, NSTextFieldDelegate {
         updateChannelSliders()
         updateBrightnessSlider()
         opacitySlider.value = model.alpha
-        opacityValue.stringValue = "\(Int((model.alpha * 100).rounded()))%"
+        if window?.firstResponder !== opacityValue {
+            opacityValue.stringValue = "\(Int((model.alpha * 100).rounded()))%"
+        }
         // 只有当 Hex 框没有键盘焦点时才回写，避免打断用户输入；其它控件改色时实时同步显示
         if syncHex && window?.firstResponder !== hexField { hexField.stringValue = model.hex }
         syncGamutStatus()
@@ -434,7 +440,9 @@ final class RootView: NSView, NSTextFieldDelegate {
         updateChannelSliders()
         updateBrightnessSlider()
         opacitySlider.value = current.alpha
-        opacityValue.stringValue = "\(Int((current.alpha * 100).rounded()))%"
+        if window?.firstResponder !== opacityValue {
+            opacityValue.stringValue = "\(Int((current.alpha * 100).rounded()))%"
+        }
         syncGamutStatus()
         updateMetrics()
     }
@@ -547,13 +555,25 @@ final class RootView: NSView, NSTextFieldDelegate {
         wheel.markers = gradientView.stops.map { $0.color }
     }
 
-    /// 明度数值输入：支持 0–100，可带 %，实时预览，失焦/回车归一化
-    @objc private func brightnessValueChanged() {
-        let raw = brightnessValue.stringValue.trimmingCharacters(in: .whitespaces)
+    /// 解析百分比输入（支持 0–100，可带 %），越界夹到 0–1，非法返回 nil
+    private func parsePercent(_ text: String) -> Double? {
+        let raw = text.trimmingCharacters(in: .whitespaces)
         let number = raw.hasSuffix("%") ? String(raw.dropLast()) : raw
-        guard let pct = Double(number) else { return }
-        let v = min(max(pct / 100, 0), 1)
+        guard let pct = Double(number) else { return nil }
+        return min(max(pct / 100, 0), 1)
+    }
+
+    /// 明度数值输入：实时预览，失焦/回车归一化
+    @objc private func brightnessValueChanged() {
+        guard let v = parsePercent(brightnessValue.stringValue) else { return }
         setBrightness(v)
+    }
+
+    /// 不透明度数值输入：实时预览，失焦/回车归一化
+    @objc private func opacityValueChanged() {
+        guard let a = parsePercent(opacityValue.stringValue) else { return }
+        apply(ColorModel(red: current.rgb.r, green: current.rgb.g,
+                         blue: current.rgb.b, alpha: a))
     }
 
     @objc private func modeChanged() {
@@ -576,13 +596,17 @@ final class RootView: NSView, NSTextFieldDelegate {
         guard let field = obj.object as? NSTextField else { return }
         if field == hexField { hexChanged() }
         else if field == brightnessValue { brightnessValueChanged() }
+        else if field == opacityValue { opacityValueChanged() }
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
-        guard let field = obj.object as? NSTextField, field == brightnessValue else { return }
+        guard let field = obj.object as? NSTextField else { return }
         // 失焦时归一化为整数百分比
-        let v = current.hsv.v
-        brightnessValue.stringValue = "\(Int((v * 100).rounded()))%"
+        if field == brightnessValue {
+            brightnessValue.stringValue = "\(Int((current.hsv.v * 100).rounded()))%"
+        } else if field == opacityValue {
+            opacityValue.stringValue = "\(Int((current.alpha * 100).rounded()))%"
+        }
     }
 
     @objc private func channelFieldChanged() {
