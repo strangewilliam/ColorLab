@@ -809,7 +809,7 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
     @objc private func addStopFromButton() { addStop(at: 0.5) }
 
     private func addStop(at position: Double) {
-        guard stops.count < 8 else { return }
+        // 色标数量不设上限：自由配色下必须与色环节点一一对应
         let color = GradientEngine.color(at: position, stops: stops, space: interpolation)
         let stop = GradientStop(position: position, color: color)
         stops.append(stop)

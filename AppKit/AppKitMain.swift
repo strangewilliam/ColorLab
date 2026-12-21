@@ -310,6 +310,15 @@ final class RootView: NSView, NSTextFieldDelegate {
         gradientView.onStopsChanged = { [weak self] in
             guard let self else { return }
             self.stops = self.gradientView.stops
+            // 自由配色下双向一致：渐变增删或改色标，色环节点同步跟随
+            if self.harmony.scheme == .custom {
+                let colors = self.stops.map { $0.color }
+                if colors != self.customHarmonyColors {
+                    self.customHarmonyColors = colors
+                    ColorModel.saveCustomHarmony(colors)
+                    self.refreshHarmony()
+                }
+            }
             self.syncWheelMarkers()
             self.syncGamutMarkers()
         }
@@ -745,9 +754,7 @@ final class RootView: NSView, NSTextFieldDelegate {
             harmony.customColors = colors
             harmonyNote.stringValue = customHarmonyColors.isEmpty
                 ? "自由配色 · 点「加入当前色」开始，拖动节点改色"
-                : customHarmonyColors.count > 8
-                    ? "自由配色 · 共 \(colors.count) 色，前 8 色与渐变色标联动"
-                    : "自由配色 · 共 \(colors.count) 色，点按取色、拖动节点改色"
+                : "自由配色 · 共 \(colors.count) 色，拖动节点改色并同步渐变"
         } else {
             colors = ColorHarmony.colors(for: current, scheme: scheme)
             harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
@@ -757,20 +764,19 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex }) ?? 0
     }
 
-    /// 自由配色与渐变联动：节点 i 对应色标 i。
+    /// 自由配色与渐变严格一一对应：节点 i 对应色标 i，种类与数量完全一致。
     /// 数量一致时只改颜色、保留用户调过的色标位置；数量变化才均匀重排位置。
     private func syncGradientToCustomHarmony() {
         guard harmony.scheme == .custom, !customHarmonyColors.isEmpty else { return }
-        let colors = Array(customHarmonyColors.prefix(8))
-        let targetCount = colors.count == 1 ? 2 : colors.count
+        let colors = customHarmonyColors
+        let count = colors.count
 
-        if gradientView.stops.count == targetCount {
-            let expanded = (0..<targetCount).map { colors[min($0, colors.count - 1)] }
-            gradientView.setStopColors(expanded)
+        if gradientView.stops.count == count {
+            gradientView.setStopColors(colors)
         } else {
-            let newStops = (0..<targetCount).map { i -> GradientStop in
-                GradientStop(position: Double(i) / Double(max(targetCount - 1, 1)),
-                             color: colors[min(i, colors.count - 1)])
+            let newStops = colors.enumerated().map { i, color -> GradientStop in
+                GradientStop(position: count == 1 ? 0 : Double(i) / Double(count - 1),
+                             color: color)
             }
             gradientView.replaceStops(newStops)
         }

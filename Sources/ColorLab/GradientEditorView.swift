@@ -200,7 +200,6 @@ struct GradientEditorView: View {
     }
 
     private func addStop(at position: Double) {
-        guard stops.count < 8 else { return }
         let p = min(max(position, 0), 1)
         let color = GradientEngine.color(at: p, stops: stops, space: interpolation)
         let stop = GradientStop(position: p, color: color)
