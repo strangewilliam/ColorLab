@@ -14,6 +14,8 @@ extension NSView {
 
 final class WheelNSView: NSView {
     var color: ColorModel { didSet { rebuild(); needsDisplay = true } }
+    /// 需要标注在色轮上的渐变色标（用其色相/饱和度定位）
+    var markers: [ColorModel] = [] { didSet { needsDisplay = true } }
     var onColor: ((ColorModel) -> Void)?
 
     private var disk: CGImage?
@@ -51,6 +53,32 @@ final class WheelNSView: NSView {
         ctx.setLineWidth(1)
         ctx.addPath(CGPath(ellipseIn: rect, transform: nil))
         ctx.strokePath()
+
+        // 渐变色标位置标记：白色描边小圆 + 对应色的内圈，箭头从圆心指向它
+        for (i, marker) in markers.enumerated() {
+            let mh = marker.hsv
+            let ma = mh.h * Double.pi / 180
+            let mr = side / 2 * 0.99 * mh.s
+            let mp = CGPoint(x: rect.midX + cos(ma) * mr, y: rect.midY + sin(ma) * mr)
+            let dotR: CGFloat = 6
+            let dot = CGRect(x: mp.x - dotR, y: mp.y - dotR, width: dotR * 2, height: dotR * 2)
+            ctx.setFillColor(marker.nsColor.cgColor)
+            ctx.fillEllipse(in: dot)
+            ctx.setStrokeColor(NSColor.white.cgColor)
+            ctx.setLineWidth(2)
+            ctx.strokeEllipse(in: dot)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.5).cgColor)
+            ctx.setLineWidth(0.6)
+            ctx.strokeEllipse(in: dot)
+            // 序号
+            let num = "\(i + 1)" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 8),
+                .foregroundColor: marker.hsv.v > 0.6 ? NSColor.black : NSColor.white
+            ]
+            let ts = num.size(withAttributes: attrs)
+            num.draw(at: CGPoint(x: mp.x - ts.width / 2, y: mp.y - ts.height / 2), withAttributes: attrs)
+        }
 
         let hsv = color.hsv
         let a = hsv.h * Double.pi / 180

@@ -67,6 +67,7 @@ final class RootView: NSView, NSTextFieldDelegate {
     private let channelLabels: [NSTextField]
     private let brightnessSlider: ValueSliderNSView
     private let brightnessLabel = NSTextField(labelWithString: "明度")
+    private let brightnessValue = NSTextField()
 
     private let gamutSegment: NSSegmentedControl = {
         let seg = NSSegmentedControl(labels: ["sRGB", "P3", "Adobe", "2020"],
@@ -184,6 +185,13 @@ final class RootView: NSView, NSTextFieldDelegate {
         brightnessLabel.font = .systemFont(ofSize: 11)
         brightnessLabel.textColor = .secondaryLabelColor
         addSubview(brightnessLabel)
+        brightnessValue.font = .systemFont(ofSize: 11)
+        brightnessValue.alignment = .right
+        brightnessValue.delegate = self
+        brightnessValue.target = self
+        brightnessValue.action = #selector(brightnessValueChanged)
+        brightnessValue.toolTip = "明度 0–100%，可直接输入"
+        addSubview(brightnessValue)
         brightnessSlider.onChange = { [weak self] value in self?.setBrightness(value) }
         addSubview(brightnessSlider)
 
@@ -241,7 +249,11 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(opacitySlider)
 
         gradientView.onCurrent = { [weak self] color in self?.apply(color) }
-        gradientView.onStopsChanged = { [weak self] in self?.stops = self!.gradientView.stops }
+        gradientView.onStopsChanged = { [weak self] in
+            guard let self else { return }
+            self.stops = self.gradientView.stops
+            self.syncWheelMarkers()
+        }
         addSubview(gradientView)
 
         swatchTitle.font = .boldSystemFont(ofSize: 13)
@@ -324,9 +336,11 @@ final class RootView: NSView, NSTextFieldDelegate {
         // 明度条：色轮模式放色轮下方整条，滑块模式放 RGB 下方
         if mode == 0 {
             place(brightnessLabel, x: 0, top: 360, width: 70, height: 20, parentHeight: h)
+            place(brightnessValue, x: w - 60, top: 360, width: 60, height: 20, parentHeight: h)
             place(brightnessSlider, x: 0, top: 380, width: w, height: 22, parentHeight: h)
         } else {
             place(brightnessLabel, x: 0, top: 254, width: 40, height: 22, parentHeight: h)
+            place(brightnessValue, x: w - 66, top: 254, width: 58, height: 22, parentHeight: h)
             place(brightnessSlider, x: 44, top: 254, width: w - 118, height: 22, parentHeight: h)
         }
 
@@ -390,6 +404,7 @@ final class RootView: NSView, NSTextFieldDelegate {
     private func apply(_ model: ColorModel, syncHex: Bool = true, markerXY: xyPoint? = nil) {
         current = model
         wheel.color = model
+        syncWheelMarkers()
         gamut.color = model
         // 色度图取色传入精确 xy（圆圈紧贴光标）；其它入口改色传 nil（回退到颜色反算的色度坐标）
         gamut.markerXY = markerXY
@@ -410,6 +425,7 @@ final class RootView: NSView, NSTextFieldDelegate {
     private func syncUI() {
         hexField.stringValue = current.hex
         hexNote.stringValue = "RGBA / HEX"
+        syncWheelMarkers()
         gamutSegment.selectedSegment = gamut.gamut.rawIndex
         kelvinSlider.doubleValue = gamut.kelvin
         kelvinLabel.stringValue = "\(Int(gamut.kelvin))K"
@@ -451,6 +467,9 @@ final class RootView: NSView, NSTextFieldDelegate {
         brightnessSlider.fromColor = .black
         brightnessSlider.toColor = pure
         brightnessSlider.value = hsv.v
+        if window?.firstResponder !== brightnessValue {
+            brightnessValue.stringValue = "\(Int((hsv.v * 100).rounded()))%"
+        }
     }
 
     private func syncGamutStatus() {
@@ -480,6 +499,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         }
         let showBrightness = mode == 0 || mode == 1
         brightnessLabel.isHidden = !showBrightness
+        brightnessValue.isHidden = !showBrightness
         brightnessSlider.isHidden = !showBrightness
 
         let isGamut = mode == 2
@@ -522,6 +542,20 @@ final class RootView: NSView, NSTextFieldDelegate {
         apply(ColorModel(hsv: HSV(h: hsv.h, s: hsv.s, v: value), alpha: current.alpha))
     }
 
+    /// 把当前渐变的各色标位置标注到色轮上
+    private func syncWheelMarkers() {
+        wheel.markers = gradientView.stops.map { $0.color }
+    }
+
+    /// 明度数值输入：支持 0–100，可带 %，实时预览，失焦/回车归一化
+    @objc private func brightnessValueChanged() {
+        let raw = brightnessValue.stringValue.trimmingCharacters(in: .whitespaces)
+        let number = raw.hasSuffix("%") ? String(raw.dropLast()) : raw
+        guard let pct = Double(number) else { return }
+        let v = min(max(pct / 100, 0), 1)
+        setBrightness(v)
+    }
+
     @objc private func modeChanged() {
         mode = modeSegment.selectedSegment
         updateMode()
@@ -539,7 +573,16 @@ final class RootView: NSView, NSTextFieldDelegate {
     }
 
     func controlTextDidChange(_ obj: Notification) {
-        if obj.object as? NSTextField == hexField { hexChanged() }
+        guard let field = obj.object as? NSTextField else { return }
+        if field == hexField { hexChanged() }
+        else if field == brightnessValue { brightnessValueChanged() }
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        guard let field = obj.object as? NSTextField, field == brightnessValue else { return }
+        // 失焦时归一化为整数百分比
+        let v = current.hsv.v
+        brightnessValue.stringValue = "\(Int((v * 100).rounded()))%"
     }
 
     @objc private func channelFieldChanged() {
