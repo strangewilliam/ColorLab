@@ -692,8 +692,10 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         colorlabCheckerboard(ctx, track)
         ctx.restoreGState()
 
-        for stop in stops {
-            let x = bounds.minX + stop.position * bounds.width
+        for (i, stop) in stops.enumerated() {
+            // 两端色标往里收半个半径，否则序号和圆点会被视图边缘裁掉
+            let x = min(max(bounds.minX + stop.position * bounds.width, bounds.minX + 7),
+                        bounds.maxX - 7)
             let rect = CGRect(x: x - 7, y: track.minY + 3, width: 14, height: 14)
             ctx.setFillColor(stop.color.nsColor.cgColor)
             ctx.fillEllipse(in: rect)
@@ -702,6 +704,15 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
                 : NSColor.secondaryLabelColor.cgColor)
             ctx.setLineWidth(stop.id == selectedID ? 2.5 : 1)
             ctx.strokeEllipse(in: rect)
+            // 色标序号：与色环/色度图上的节点编号一致（自由配色下即节点 i+1）
+            let label = "\(i + 1)" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 8),
+                .foregroundColor: stop.color.contrastNSColor
+            ]
+            let ts = label.size(withAttributes: attrs)
+            label.draw(at: CGPoint(x: rect.midX - ts.width / 2, y: rect.midY - ts.height / 2),
+                       withAttributes: attrs)
         }
     }
 
@@ -1240,7 +1251,8 @@ final class HarmonyNSView: NSView {
 
 final class HarmonySwatchNSView: NSView {
     var colors: [ColorModel] = [] { didSet { needsDisplay = true } }
-    var activeIndex: Int = 0 { didSet { needsDisplay = true } }
+    /// 当前色精确匹配到的节点序号；nil 表示不匹配，不高亮任何节点
+    var activeIndex: Int? { didSet { needsDisplay = true } }
     var onPick: ((ColorModel) -> Void)?
     var onFavorite: ((ColorModel) -> Void)?
 
@@ -1260,10 +1272,11 @@ final class HarmonySwatchNSView: NSView {
             ctx.setFillColor(color.nsColor.cgColor)
             ctx.fill(rect)
             ctx.restoreGState()
-            ctx.setStrokeColor(i == activeIndex
+            let isActive = activeIndex == i
+            ctx.setStrokeColor(isActive
                 ? NSColor.controlAccentColor.cgColor
                 : NSColor.secondaryLabelColor.withAlphaComponent(0.4).cgColor)
-            ctx.setLineWidth(i == activeIndex ? 2.2 : 0.5)
+            ctx.setLineWidth(isActive ? 2.2 : 0.5)
             ctx.addPath(colorlabRoundedPath(rect, radius: 5))
             ctx.strokePath()
             // 序号与色号

@@ -306,7 +306,9 @@ final class RootView: NSView, NSTextFieldDelegate {
         }
         addSubview(opacitySlider)
 
-        gradientView.onCurrent = { [weak self] color in self?.apply(color) }
+        gradientView.onCurrent = { [weak self] color in
+            self?.apply(color, syncHarmonyBase: false)
+        }
         gradientView.onStopsChanged = { [weak self] in
             guard let self else { return }
             self.stops = self.gradientView.stops
@@ -488,12 +490,13 @@ final class RootView: NSView, NSTextFieldDelegate {
     // MARK: - 状态同步
 
     private func apply(_ model: ColorModel, syncHex: Bool = true, markerXY: xyPoint? = nil,
-                       syncSelectedStop: Bool = true) {
+                       syncSelectedStop: Bool = true, syncHarmonyBase: Bool = true) {
         current = model
         wheel.color = model
         syncWheelMarkers()
         syncGamutMarkers()
-        harmony.base = model
+        // 点选渐变色标只作为当前色，不把它当成色环的基准色/序号①
+        if syncHarmonyBase { harmony.base = model }
         refreshHarmony()
         gamut.color = model
         // 色度图取色传入精确 xy（圆圈紧贴光标）；其它入口改色传 nil（回退到颜色反算的色度坐标）
@@ -760,8 +763,8 @@ final class RootView: NSView, NSTextFieldDelegate {
             harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
         }
         harmonySwatches.colors = colors
-        // 当前色若与某个配色一致则高亮它，否则高亮基准色
-        harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex }) ?? 0
+        // 只有当前色精确等于某个节点才高亮；否则不高亮，避免把渐变色当成节点①
+        harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex })
     }
 
     /// 自由配色与渐变严格一一对应：节点 i 对应色标 i，种类与数量完全一致。
