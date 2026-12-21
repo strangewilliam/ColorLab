@@ -921,3 +921,230 @@ final class SwatchNSView: NSView {
         needsDisplay = true
     }
 }
+
+// MARK: - 色环（配色关系）
+
+final class HarmonyNSView: NSView {
+    var base: ColorModel { didSet { rebuildRing(); needsDisplay = true } }
+    var scheme: HarmonyScheme = .complementary { didSet { needsDisplay = true } }
+    var onPick: ((ColorModel) -> Void)?
+
+    private var ring: CGImage?
+    private var ringSaturation: Double = 1
+    private var ringBrightness: Double = 1
+
+    init(base: ColorModel) {
+        self.base = base
+        super.init(frame: .zero)
+        rebuildRing()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) unavailable") }
+
+    /// 环底图用当前色的饱和度/明度渲染，让色环与实际配色一致
+    private func rebuildRing() {
+        let hsv = base.hsv
+        let s = max(0.45, hsv.s)
+        let v = max(0.55, hsv.v)
+        if ring == nil || abs(s - ringSaturation) > 0.05 || abs(v - ringBrightness) > 0.05 {
+            ring = WheelRenderer.hueRing(size: 480, saturation: s, brightness: v)
+            ringSaturation = s
+            ringBrightness = v
+        }
+    }
+
+    private var geometry: (rect: CGRect, outer: CGFloat, inner: CGFloat) {
+        let side = min(bounds.width, bounds.height)
+        let rect = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2,
+                          width: side, height: side)
+        let outer = side / 2 * 0.92
+        let inner = outer * 0.62
+        return (rect, outer, inner)
+    }
+
+    /// 各和谐色在环上的位置（角度 + 颜色），第 0 个为基准色
+    private var nodes: [(angle: Double, color: ColorModel)] {
+        let colors = ColorHarmony.colors(for: base, scheme: scheme)
+        let angles = ColorHarmony.hueAngles(for: base, scheme: scheme)
+        return zip(angles, colors).map { ($0, $1) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let g = geometry
+        if let ring {
+            ctx.draw(ring, in: g.rect)
+        }
+        // 环内外描边
+        ctx.setStrokeColor(NSColor.separatorColor.cgColor)
+        ctx.setLineWidth(1)
+        ctx.addPath(CGPath(ellipseIn: g.rect.insetBy(dx: g.rect.width / 2 - g.outer,
+                                                      dy: g.rect.height / 2 - g.outer), transform: nil))
+        ctx.strokePath()
+        let innerRect = g.rect.insetBy(dx: g.rect.width / 2 - g.inner,
+                                       dy: g.rect.height / 2 - g.inner)
+        ctx.addPath(CGPath(ellipseIn: innerRect, transform: nil))
+        ctx.strokePath()
+
+        let cx = g.rect.midX, cy = g.rect.midY
+        let mid = (g.outer + g.inner) / 2
+        let ns = nodes
+
+        // 连接各配色点，形成几何关系
+        if ns.count > 1 {
+            ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.85).cgColor)
+            ctx.setLineWidth(1.4)
+            let path = CGMutablePath()
+            for (i, node) in ns.enumerated() {
+                let a = node.angle * Double.pi / 180
+                let p = CGPoint(x: cx + cos(a) * mid, y: cy + sin(a) * mid)
+                if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+            if ns.count > 2 {
+                path.closeSubpath()
+            }
+            ctx.addPath(path)
+            ctx.strokePath()
+        }
+
+        // 各配色节点
+        for (i, node) in ns.enumerated() {
+            let a = node.angle * Double.pi / 180
+            // 单色系色相相同，用半径错开避免重叠
+            let r = (scheme == .monochromatic)
+                ? g.inner + (g.outer - g.inner) * (0.2 + 0.2 * Double(i))
+                : mid
+            let p = CGPoint(x: cx + cos(a) * r, y: cy + sin(a) * r)
+            let dotR: CGFloat = 9
+            let dot = CGRect(x: p.x - dotR, y: p.y - dotR, width: dotR * 2, height: dotR * 2)
+            ctx.setFillColor(node.color.nsColor.cgColor)
+            ctx.fillEllipse(in: dot)
+            ctx.setStrokeColor(i == 0 ? NSColor.controlAccentColor.cgColor : NSColor.white.cgColor)
+            ctx.setLineWidth(i == 0 ? 3 : 2)
+            ctx.strokeEllipse(in: dot)
+            ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.45).cgColor)
+            ctx.setLineWidth(0.6)
+            ctx.strokeEllipse(in: dot)
+            // 序号
+            let num = "\(i + 1)" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 9),
+                .foregroundColor: node.color.contrastNSColor
+            ]
+            let ts = num.size(withAttributes: attrs)
+            num.draw(at: CGPoint(x: p.x - ts.width / 2, y: p.y - ts.height / 2), withAttributes: attrs)
+        }
+
+        // 中心当前色
+        let centerR = g.inner * 0.72
+        let centerRect = CGRect(x: cx - centerR, y: cy - centerR, width: centerR * 2, height: centerR * 2)
+        ctx.setFillColor(base.nsColor.cgColor)
+        ctx.fillEllipse(in: centerRect)
+        ctx.setStrokeColor(NSColor.white.cgColor)
+        ctx.setLineWidth(3)
+        ctx.strokeEllipse(in: centerRect)
+        ctx.setStrokeColor(NSColor.black.withAlphaComponent(0.4).cgColor)
+        ctx.setLineWidth(0.8)
+        ctx.strokeEllipse(in: centerRect)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        let g = geometry
+        let cx = g.rect.midX, cy = g.rect.midY
+        let mid = (g.outer + g.inner) / 2
+        var best: (dist: CGFloat, color: ColorModel)?
+        for node in nodes {
+            let a = node.angle * Double.pi / 180
+            let np = CGPoint(x: cx + cos(a) * mid, y: cy + sin(a) * mid)
+            let d = hypot(p.x - np.x, p.y - np.y)
+            if best == nil || d < best!.dist { best = (d, node.color) }
+        }
+        if let best, best.dist < 18 {
+            onPick?(best.color)
+        }
+    }
+}
+
+// MARK: - 色环配色色块行
+
+final class HarmonySwatchNSView: NSView {
+    var colors: [ColorModel] = [] { didSet { needsDisplay = true } }
+    var activeIndex: Int = 0 { didSet { needsDisplay = true } }
+    var onPick: ((ColorModel) -> Void)?
+    var onFavorite: ((ColorModel) -> Void)?
+
+    private let cellH: CGFloat = 34
+    private let gap: CGFloat = 4
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        guard !colors.isEmpty else { return }
+        let cw = (bounds.width - gap * CGFloat(colors.count - 1)) / CGFloat(colors.count)
+        for (i, color) in colors.enumerated() {
+            let rect = CGRect(x: CGFloat(i) * (cw + gap), y: 0, width: cw, height: cellH)
+            ctx.saveGState()
+            ctx.addPath(colorlabRoundedPath(rect, radius: 5))
+            ctx.clip()
+            colorlabCheckerboard(ctx, rect, cell: 6)
+            ctx.setFillColor(color.nsColor.cgColor)
+            ctx.fill(rect)
+            ctx.restoreGState()
+            ctx.setStrokeColor(i == activeIndex
+                ? NSColor.controlAccentColor.cgColor
+                : NSColor.secondaryLabelColor.withAlphaComponent(0.4).cgColor)
+            ctx.setLineWidth(i == activeIndex ? 2.2 : 0.5)
+            ctx.addPath(colorlabRoundedPath(rect, radius: 5))
+            ctx.strokePath()
+            // 序号与色号
+            let label = "\(i + 1)" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.boldSystemFont(ofSize: 10),
+                .foregroundColor: color.contrastNSColor
+            ]
+            let sz = label.size(withAttributes: attrs)
+            label.draw(at: CGPoint(x: rect.midX - sz.width / 2, y: rect.midY - sz.height / 2),
+                       withAttributes: attrs)
+        }
+    }
+
+    private func index(at event: NSEvent) -> Int? {
+        guard !colors.isEmpty else { return nil }
+        let p = convert(event.locationInWindow, from: nil)
+        guard p.y >= 0, p.y <= cellH else { return nil }
+        let cw = (bounds.width - gap * CGFloat(colors.count - 1)) / CGFloat(colors.count)
+        let i = Int(p.x / (cw + gap))
+        return (i >= 0 && i < colors.count) ? i : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let i = index(at: event) else { return }
+        activeIndex = i
+        onPick?(colors[i])
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard let i = index(at: event) else { return }
+        let menu = NSMenu()
+        let fav = NSMenuItem(title: "收藏此色", action: #selector(favorite(_:)), keyEquivalent: "")
+        fav.target = self
+        fav.tag = i
+        menu.addItem(fav)
+        let all = NSMenuItem(title: "收藏全部 \(colors.count) 色", action: #selector(favoriteAll(_:)), keyEquivalent: "")
+        all.target = self
+        menu.addItem(all)
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(NSMenuItem(title: "取消", action: nil, keyEquivalent: ""))
+        let p = convert(event.locationInWindow, from: nil)
+        menu.popUp(positioning: nil, at: p, in: self)
+    }
+
+    @objc private func favorite(_ item: NSMenuItem) {
+        guard item.tag >= 0, item.tag < colors.count else { return }
+        onFavorite?(colors[item.tag])
+    }
+
+    @objc private func favoriteAll(_ item: NSMenuItem) {
+        for color in colors { onFavorite?(color) }
+    }
+}

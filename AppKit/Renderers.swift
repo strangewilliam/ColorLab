@@ -94,6 +94,34 @@ enum WheelRenderer {
         }
         return colorlabImage(from: bytes, width: size, height: size)
     }
+
+    /// 色相环底图：环形（甜甜圈），角度=色相，内外半径之间为实色，其余透明
+    static func hueRing(size: Int, saturation: Double = 1, brightness: Double = 1) -> CGImage? {
+        guard size > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size * size * 4)
+        let cx = Double(size) / 2
+        let cy = Double(size) / 2
+        let outer = cx * 0.98
+        let inner = outer * 0.62
+
+        for y in 0..<size {
+            for x in 0..<size {
+                let dx = Double(x) + 0.5 - cx
+                let dy = cy - (Double(y) + 0.5)
+                let r = hypot(dx, dy)
+                guard r <= outer, r >= inner else { continue }
+                var h = atan2(dy, dx) * 180 / Double.pi
+                if h < 0 { h += 360 }
+                let rgb = ColorConverter.hsvToRGB(HSV(h: h, s: saturation, v: brightness))
+                let i = (y * size + x) * 4
+                bytes[i] = UInt8((rgb.r * 255).rounded())
+                bytes[i + 1] = UInt8((rgb.g * 255).rounded())
+                bytes[i + 2] = UInt8((rgb.b * 255).rounded())
+                bytes[i + 3] = 255
+            }
+        }
+        return colorlabImage(from: bytes, width: size, height: size)
+    }
 }
 
 // MARK: - CIE 色度图底图

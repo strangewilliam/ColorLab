@@ -53,7 +53,7 @@ final class RootView: NSView, NSTextFieldDelegate {
     private var mode = 0
 
     private let modeSegment = NSSegmentedControl(
-        labels: ["色轮", "滑块", "色度图"], trackingMode: .selectOne, target: nil, action: nil)
+        labels: ["色轮", "滑块", "色度图", "色环"], trackingMode: .selectOne, target: nil, action: nil)
     private let expandButton = NSButton(title: "放大", target: nil, action: nil)
     private let eyedropperButton = NSButton(title: "吸管", target: nil, action: nil)
     private let hexLabel = NSTextField(labelWithString: "十六进制")
@@ -62,6 +62,10 @@ final class RootView: NSView, NSTextFieldDelegate {
 
     private let wheel: WheelNSView
     private let gamut: GamutNSView
+    private let harmony: HarmonyNSView
+    private let harmonySchemePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let harmonyNote = NSTextField(labelWithString: "")
+    private let harmonySwatches: HarmonySwatchNSView
     private let channelSliders: [ValueSliderNSView]
     private let channelFields: [NSTextField]
     private let channelLabels: [NSTextField]
@@ -112,6 +116,8 @@ final class RootView: NSView, NSTextFieldDelegate {
     override init(frame frameRect: NSRect) {
         wheel = WheelNSView(color: current)
         gamut = GamutNSView(color: current)
+        harmony = HarmonyNSView(base: current)
+        harmonySwatches = HarmonySwatchNSView()
         channelSliders = (0..<3).map { _ in
             ValueSliderNSView(value: 0.5, from: .black, to: .white)
         }
@@ -169,6 +175,24 @@ final class RootView: NSView, NSTextFieldDelegate {
 
         gamut.onColor = { [weak self] color, xy in self?.apply(color, markerXY: xy) }
         addSubview(gamut)
+
+        // 色环：方案选择、说明、配色环、配色色块
+        harmonySchemePopup.addItems(withTitles: HarmonyScheme.allCases.map { $0.displayName })
+        harmonySchemePopup.target = self
+        harmonySchemePopup.action = #selector(harmonySchemeChanged)
+        for (i, s) in HarmonyScheme.allCases.enumerated() {
+            harmonySchemePopup.item(at: i)?.toolTip = s.note
+        }
+        addSubview(harmonySchemePopup)
+        harmonyNote.font = .systemFont(ofSize: 11)
+        harmonyNote.textColor = .secondaryLabelColor
+        harmonyNote.lineBreakMode = .byTruncatingTail
+        addSubview(harmonyNote)
+        harmony.onPick = { [weak self] color in self?.apply(color) }
+        addSubview(harmony)
+        harmonySwatches.onPick = { [weak self] color in self?.apply(color) }
+        harmonySwatches.onFavorite = { [weak self] color in self?.favoriteColor(color) }
+        addSubview(harmonySwatches)
 
         for (i, label) in channelLabels.enumerated() {
             label.font = .systemFont(ofSize: 11)
@@ -315,8 +339,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         let w = bounds.width
 
         // 顶部工具栏
-        place(modeSegment, x: 0, top: 8, width: 190, height: 22, parentHeight: h)
-        place(expandButton, x: 196, top: 8, width: 52, height: 22, parentHeight: h)
+        place(modeSegment, x: 0, top: 8, width: 252, height: 22, parentHeight: h)
+        place(expandButton, x: 258, top: 8, width: 52, height: 22, parentHeight: h)
         place(eyedropperButton, x: w - 56, top: 8, width: 56, height: 22, parentHeight: h)
 
         // Hex 输入
@@ -329,6 +353,11 @@ final class RootView: NSView, NSTextFieldDelegate {
         let wheelSide: CGFloat = (mode == 0) ? 280 : 320
         wheel.frame = NSRect(x: 0, y: h - visualTop - wheelSide, width: w, height: wheelSide)
         gamut.frame = NSRect(x: 0, y: h - visualTop - 320, width: 320, height: 320)
+        // 色环模式：环在左侧，右侧放方案选择与说明，下方配色色块行
+        harmony.frame = NSRect(x: 0, y: h - visualTop - 320, width: 320, height: 320)
+        place(harmonySchemePopup, x: 330, top: 96, width: w - 340, height: 24, parentHeight: h)
+        place(harmonyNote, x: 330, top: 126, width: w - 340, height: 34, parentHeight: h)
+        harmonySwatches.frame = NSRect(x: 0, y: h - 410 - 34, width: w, height: 34)
 
         // 滑块模式：RGB 三通道 + 明度（放在主视觉区内）
         for i in 0..<3 {
@@ -409,6 +438,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         current = model
         wheel.color = model
         syncWheelMarkers()
+        harmony.base = model
+        refreshHarmony()
         gamut.color = model
         // 色度图取色传入精确 xy（圆圈紧贴光标）；其它入口改色传 nil（回退到颜色反算的色度坐标）
         gamut.markerXY = markerXY
@@ -432,6 +463,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         hexField.stringValue = current.hex
         hexNote.stringValue = "RGBA / HEX"
         syncWheelMarkers()
+        harmony.base = current
+        refreshHarmony()
         gamutSegment.selectedSegment = gamut.gamut.rawIndex
         kelvinSlider.doubleValue = gamut.kelvin
         kelvinLabel.stringValue = "\(Int(gamut.kelvin))K"
@@ -528,6 +561,13 @@ final class RootView: NSView, NSTextFieldDelegate {
         xyLabel.isHidden = !isGamut
         gamutHint.isHidden = !isGamut
         expandButton.isHidden = !isGamut
+
+        // 色环模式
+        let isHarmony = mode == 3
+        harmony.isHidden = !isHarmony
+        harmonySchemePopup.isHidden = !isHarmony
+        harmonyNote.isHidden = !isHarmony
+        harmonySwatches.isHidden = !isHarmony
         needsLayout = true
         needsDisplay = true
     }
@@ -623,6 +663,34 @@ final class RootView: NSView, NSTextFieldDelegate {
     @objc private func gamutChanged() {
         gamut.gamut = ColorSpaceGamut.allCases[gamutSegment.selectedSegment]
         syncGamutStatus()
+    }
+
+    @objc private func harmonySchemeChanged() {
+        let idx = harmonySchemePopup.indexOfSelectedItem
+        guard idx >= 0, idx < HarmonyScheme.allCases.count else { return }
+        harmony.scheme = HarmonyScheme.allCases[idx]
+        refreshHarmony()
+    }
+
+    /// 刷新色环的方案说明与配色色块
+    private func refreshHarmony() {
+        let scheme = harmony.scheme
+        let colors = ColorHarmony.colors(for: current, scheme: scheme)
+        harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
+        harmonySwatches.colors = colors
+        // 当前色若与某个配色一致则高亮它，否则高亮基准色
+        harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex }) ?? 0
+    }
+
+    /// 收藏单个配色（复用收藏逻辑）
+    private func favoriteColor(_ color: ColorModel) {
+        if favorites.contains(color) {
+            flashSwatchHint("此色已在收藏中")
+            return
+        }
+        favorites.insert(color, at: 0)
+        persistFavorites()
+        flashSwatchHint("已收藏 · 共 \(favorites.count) 个")
     }
 
     @objc private func kelvinChanged() {

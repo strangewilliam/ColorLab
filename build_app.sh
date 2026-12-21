@@ -13,6 +13,7 @@ swiftc -D COLORLAB_APPKIT -O -target arm64-apple-macosx13.0 \
   "$ROOT/Sources/ColorLab/ColorModel.swift" \
   "$ROOT/Sources/ColorLab/ColorScience.swift" \
   "$ROOT/Sources/ColorLab/GradientEngine.swift" \
+  "$ROOT/Sources/ColorLab/ColorHarmony.swift" \
   "$ROOT/AppKit/Renderers.swift" \
   "$ROOT/AppKit/Controls.swift" \
   "$ROOT/AppKit/AppKitMain.swift" \

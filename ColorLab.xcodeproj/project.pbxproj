@@ -11,6 +11,7 @@
 		1A2B3C4D5E6F000000000021 /* ColorModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000011 /* ColorModel.swift */; };
 		1A2B3C4D5E6F000000000022 /* ColorScience.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000012 /* ColorScience.swift */; };
 		1A2B3C4D5E6F000000000023 /* GradientEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000013 /* GradientEngine.swift */; };
+		1A2B3C4D5E6F00000000002C /* ColorHarmony.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F00000000001C /* ColorHarmony.swift */; };
 		1A2B3C4D5E6F000000000024 /* SupportingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000014 /* SupportingViews.swift */; };
 		1A2B3C4D5E6F000000000025 /* WheelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000015 /* WheelView.swift */; };
 		1A2B3C4D5E6F000000000026 /* RGBSlidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000016 /* RGBSlidersView.swift */; };
@@ -27,6 +28,7 @@
 		1A2B3C4D5E6F000000000011 /* ColorModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorModel.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000012 /* ColorScience.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorScience.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000013 /* GradientEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GradientEngine.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F00000000001C /* ColorHarmony.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorHarmony.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000014 /* SupportingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportingViews.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000015 /* WheelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WheelView.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000016 /* RGBSlidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RGBSlidersView.swift; sourceTree = "<group>"; };
@@ -73,6 +75,7 @@
 				1A2B3C4D5E6F000000000011 /* ColorModel.swift */,
 				1A2B3C4D5E6F000000000012 /* ColorScience.swift */,
 				1A2B3C4D5E6F000000000013 /* GradientEngine.swift */,
+				1A2B3C4D5E6F00000000001C /* ColorHarmony.swift */,
 				1A2B3C4D5E6F000000000014 /* SupportingViews.swift */,
 				1A2B3C4D5E6F000000000015 /* WheelView.swift */,
 				1A2B3C4D5E6F000000000016 /* RGBSlidersView.swift */,
@@ -158,6 +161,7 @@
 				1A2B3C4D5E6F000000000021 /* ColorModel.swift in Sources */,
 				1A2B3C4D5E6F000000000022 /* ColorScience.swift in Sources */,
 				1A2B3C4D5E6F000000000023 /* GradientEngine.swift in Sources */,
+				1A2B3C4D5E6F00000000002C /* ColorHarmony.swift in Sources */,
 				1A2B3C4D5E6F000000000024 /* SupportingViews.swift in Sources */,
 				1A2B3C4D5E6F000000000025 /* WheelView.swift in Sources */,
 				1A2B3C4D5E6F000000000026 /* RGBSlidersView.swift in Sources */,
