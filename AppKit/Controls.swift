@@ -505,6 +505,20 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         onStopsChanged?()
     }
 
+    /// 整体换一组色标（自由配色节点增减时调用），选中项落在第一个
+    func replaceStops(_ newStops: [GradientStop]) {
+        selectedID = newStops.first?.id
+        stops = newStops
+    }
+
+    /// 按序写入多个色标颜色，保留各自位置；数量须一致
+    func setStopColors(_ colors: [ColorModel]) {
+        guard colors.count == stops.count else { return }
+        for i in colors.indices { stops[i].color = colors[i] }
+        rebuildPreview()
+        onStopsChanged?()
+    }
+
     private var selectedID: UUID?
     private var angle: Double = 135
     private var interpolation: InterpolationSpace = .oklab
