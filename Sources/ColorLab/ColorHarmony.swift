@@ -9,6 +9,7 @@ enum HarmonyScheme: String, CaseIterable, Identifiable {
     case tetradic           // 四分矩形：基准 + 60° + 180° + 240°
     case square             // 正方形：基准每 90°
     case monochromatic      // 单色：同色相，不同饱和度/明度
+    case custom             // 自由配色：用户自己挑选的颜色，不按公式
 
     var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum HarmonyScheme: String, CaseIterable, Identifiable {
         case .tetradic: return "四分色"
         case .square: return "正方形"
         case .monochromatic: return "单色系"
+        case .custom: return "自由配色"
         }
     }
 
@@ -33,6 +35,7 @@ enum HarmonyScheme: String, CaseIterable, Identifiable {
         case .tetradic: return "矩形两组互补，层次丰富"
         case .square: return "四等分 90°，对称平衡"
         case .monochromatic: return "同色相，靠明度/饱和度区分"
+        case .custom: return "自选颜色自由组合，添加后拖动节点可改色"
         }
     }
 
@@ -46,6 +49,7 @@ enum HarmonyScheme: String, CaseIterable, Identifiable {
         case .tetradic: return [0, 60, 180, 240]
         case .square: return [0, 90, 180, 270]
         case .monochromatic: return [0, 0, 0, 0]
+        case .custom: return []
         }
     }
 }

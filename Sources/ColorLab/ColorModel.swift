@@ -127,4 +127,19 @@ extension ColorModel {
     static func saveFavorites(_ list: [ColorModel]) {
         UserDefaults.standard.set(list.map { $0.hex }, forKey: favoritesKey)
     }
+
+    // MARK: - 自由配色持久化（UserDefaults，跨启动保留）
+
+    static let customHarmonyKey = "ColorLab.CustomHarmony.v1"
+
+    /// 读取自由配色；首次运行为空，之后用用户保存的列表
+    static func loadCustomHarmony() -> [ColorModel] {
+        let defaults = UserDefaults.standard
+        guard let hexes = defaults.array(forKey: customHarmonyKey) as? [String] else { return [] }
+        return hexes.compactMap { ColorModel(hex: $0) }
+    }
+
+    static func saveCustomHarmony(_ list: [ColorModel]) {
+        UserDefaults.standard.set(list.map { $0.hex }, forKey: customHarmonyKey)
+    }
 }

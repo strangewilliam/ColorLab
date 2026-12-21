@@ -66,6 +66,9 @@ final class RootView: NSView, NSTextFieldDelegate {
     private let harmonySchemePopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let harmonyNote = NSTextField(labelWithString: "")
     private let harmonySwatches: HarmonySwatchNSView
+    private var customHarmonyColors: [ColorModel] = ColorModel.loadCustomHarmony()
+    private let harmonyAddButton = NSButton(title: "＋ 加入当前色", target: nil, action: nil)
+    private let harmonyClearButton = NSButton(title: "清空", target: nil, action: nil)
     private let channelSliders: [ValueSliderNSView]
     private let channelFields: [NSTextField]
     private let channelLabels: [NSTextField]
@@ -195,7 +198,25 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(harmonyNote)
         harmony.onPick = { [weak self] color in self?.apply(color) }
         harmony.onBaseChange = { [weak self] color in self?.apply(color) }
+        harmony.onNodeDrag = { [weak self] index, color in
+            guard let self, index < self.customHarmonyColors.count else { return }
+            self.customHarmonyColors[index] = color
+            ColorModel.saveCustomHarmony(self.customHarmonyColors)
+            self.refreshHarmony()
+        }
         addSubview(harmony)
+
+        // 自由配色：加入当前色 / 清空
+        for b in [harmonyAddButton, harmonyClearButton] {
+            b.bezelStyle = .rounded
+            b.font = .systemFont(ofSize: 11)
+            b.target = self
+        }
+        harmonyAddButton.action = #selector(addCustomHarmonyColor)
+        harmonyClearButton.action = #selector(clearCustomHarmony)
+        addSubview(harmonyAddButton)
+        addSubview(harmonyClearButton)
+
         harmonySwatches.onPick = { [weak self] color in self?.apply(color) }
         harmonySwatches.onFavorite = { [weak self] color in self?.favoriteColor(color) }
         addSubview(harmonySwatches)
@@ -364,6 +385,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmony.frame = NSRect(x: 0, y: h - visualTop - 320, width: 320, height: 320)
         place(harmonySchemePopup, x: 330, top: 96, width: w - 340, height: 24, parentHeight: h)
         place(harmonyNote, x: 330, top: 126, width: w - 340, height: 34, parentHeight: h)
+        place(harmonyAddButton, x: 330, top: 232, width: w - 415, height: 22, parentHeight: h)
+        place(harmonyClearButton, x: w - 80, top: 232, width: 80, height: 22, parentHeight: h)
         harmonySwatches.frame = NSRect(x: 0, y: h - 410 - 34, width: w, height: 34)
 
         // 滑块模式：RGB 三通道 + 明度（放在主视觉区内）
@@ -484,6 +507,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         syncWheelMarkers()
         syncGamutMarkers()
         harmony.base = current
+        harmony.customColors = customHarmonyColors
         refreshHarmony()
         gamutSegment.selectedSegment = gamut.gamut.rawIndex
         kelvinSlider.doubleValue = gamut.kelvin
@@ -588,6 +612,10 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmonySchemePopup.isHidden = !isHarmony
         harmonyNote.isHidden = !isHarmony
         harmonySwatches.isHidden = !isHarmony
+        // 自由配色按钮只在自由模式下显示
+        let isCustom = isHarmony && harmony.scheme == .custom
+        harmonyAddButton.isHidden = !isCustom
+        harmonyClearButton.isHidden = !isCustom
         needsLayout = true
         needsDisplay = true
     }
@@ -695,18 +723,50 @@ final class RootView: NSView, NSTextFieldDelegate {
     @objc private func harmonySchemeChanged() {
         let idx = harmonySchemePopup.indexOfSelectedItem
         guard idx >= 0, idx < HarmonyScheme.allCases.count else { return }
-        harmony.scheme = HarmonyScheme.allCases[idx]
+        let scheme = HarmonyScheme.allCases[idx]
+        harmony.scheme = scheme
+        harmony.customColors = customHarmonyColors
         refreshHarmony()
+        updateMode()
     }
 
     /// 刷新色环的方案说明与配色色块
     private func refreshHarmony() {
         let scheme = harmony.scheme
-        let colors = ColorHarmony.colors(for: current, scheme: scheme)
-        harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
+        let colors: [ColorModel]
+        if scheme == .custom {
+            colors = customHarmonyColors
+            harmony.customColors = colors
+            harmonyNote.stringValue = customHarmonyColors.isEmpty
+                ? "自由配色 · 点「加入当前色」开始，拖动节点改色"
+                : "自由配色 · 共 \(colors.count) 色，点按取色、拖动节点改色"
+        } else {
+            colors = ColorHarmony.colors(for: current, scheme: scheme)
+            harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
+        }
         harmonySwatches.colors = colors
         // 当前色若与某个配色一致则高亮它，否则高亮基准色
         harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex }) ?? 0
+    }
+
+    @objc private func addCustomHarmonyColor() {
+        if customHarmonyColors.contains(current) {
+            flashSwatchHint("此色已在自由配色中")
+            return
+        }
+        customHarmonyColors.append(current)
+        ColorModel.saveCustomHarmony(customHarmonyColors)
+        refreshHarmony()
+        flashSwatchHint("已加入自由配色 · 共 \(customHarmonyColors.count) 色")
+    }
+
+    @objc private func clearCustomHarmony() {
+        guard !customHarmonyColors.isEmpty else { return }
+        let count = customHarmonyColors.count
+        customHarmonyColors.removeAll()
+        ColorModel.saveCustomHarmony(customHarmonyColors)
+        refreshHarmony()
+        flashSwatchHint("已清空 \(count) 个自由配色")
     }
 
     /// 收藏单个配色（复用收藏逻辑）

@@ -1019,9 +1019,14 @@ final class SwatchNSView: NSView {
 final class HarmonyNSView: NSView {
     var base: ColorModel { didSet { rebuildRing(); needsDisplay = true } }
     var scheme: HarmonyScheme = .complementary { didSet { needsDisplay = true } }
+    /// 自由配色模式下的自选颜色（scheme == .custom 时使用）
+    var customColors: [ColorModel] = [] { didSet { needsDisplay = true } }
+    /// 点按色环节点取色（仅自由模式；预设模式点按不改配色）
     var onPick: ((ColorModel) -> Void)?
-    /// 拖动色环节点旋转整个配色方案时回调新的基准色
+    /// 拖动色环节点旋转整个配色方案时回调新的基准色（预设模式，仅序号①）
     var onBaseChange: ((ColorModel) -> Void)?
+    /// 自由模式拖动某节点改其色相：(节点下标, 新颜色)
+    var onNodeDrag: ((Int, ColorModel) -> Void)?
 
     private var dragIndex: Int?
     private var dragMoved = false
@@ -1060,6 +1065,10 @@ final class HarmonyNSView: NSView {
 
     /// 各和谐色在环上的位置（角度 + 颜色），第 0 个为基准色
     private var nodes: [(angle: Double, color: ColorModel)] {
+        if scheme == .custom {
+            // 自由配色：直接用自选颜色的色相定位
+            return customColors.map { (angle: $0.hsv.h, color: $0) }
+        }
         let colors = ColorHarmony.colors(for: base, scheme: scheme)
         let angles = ColorHarmony.hueAngles(for: base, scheme: scheme)
         return zip(angles, colors).map { ($0, $1) }
@@ -1164,6 +1173,9 @@ final class HarmonyNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let hit = nodeIndex(at: event), hit.dist < 18 else { return }
+        // 预设配色：只有序号①（基准色）可拖动；其余序号不可改、点按也不改配色
+        // 自由配色：任意节点都可拖动改色
+        guard scheme == .custom || hit.index == 0 else { return }
         dragIndex = hit.index
         dragMoved = false
     }
@@ -1176,7 +1188,17 @@ final class HarmonyNSView: NSView {
         let cx = g.rect.midX, cy = g.rect.midY
         var a = atan2(p.y - cy, p.x - cx) * 180 / Double.pi
         if a < 0 { a += 360 }
-        // 该节点相对基准色的角偏移；拖动它即整体旋转配色
+
+        if scheme == .custom {
+            // 自由配色：拖动某节点只改该节点颜色的色相，保留饱和度/明度/透明度
+            guard i < customColors.count else { return }
+            let hsv = customColors[i].hsv
+            let newColor = ColorModel(hsv: HSV(h: a, s: hsv.s, v: hsv.v), alpha: customColors[i].alpha)
+            onNodeDrag?(i, newColor)
+            return
+        }
+
+        // 预设配色：拖动序号①，整体旋转方案
         let offsets = scheme.hueOffsets
         let offset = i < offsets.count ? offsets[i] : 0
         var baseHue = a - offset
@@ -1188,12 +1210,14 @@ final class HarmonyNSView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let i = dragIndex else { return }
-        let wasDrag = dragMoved
-        dragIndex = nil
-        dragMoved = false
-        if !wasDrag, i < nodes.count {
-            onPick?(nodes[i].color)
+        defer {
+            dragIndex = nil
+            dragMoved = false
+        }
+        guard let i = dragIndex, !dragMoved else { return }
+        // 点按取色只在自由配色下生效；预设配色点按节点不改变任何颜色
+        if scheme == .custom, i < customColors.count {
+            onPick?(customColors[i])
         }
     }
 }
