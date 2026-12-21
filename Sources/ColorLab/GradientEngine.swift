@@ -4,6 +4,7 @@ enum InterpolationSpace: String, CaseIterable, Identifiable {
     case srgb
     case linearRGB
     case oklab
+    case oklch
     case hsl
 
     var id: String { rawValue }
@@ -13,6 +14,7 @@ enum InterpolationSpace: String, CaseIterable, Identifiable {
         case .srgb: return "sRGB"
         case .linearRGB: return "Linear RGB"
         case .oklab: return "OKLab"
+        case .oklch: return "OKLCH"
         case .hsl: return "HSL"
         }
     }
@@ -23,6 +25,7 @@ enum InterpolationSpace: String, CaseIterable, Identifiable {
         case .srgb: return ""
         case .linearRGB: return " in srgb-linear"
         case .oklab: return " in oklab"
+        case .oklch: return " in oklch shorter hue"
         case .hsl: return " in hsl shorter hue"
         }
     }
@@ -33,6 +36,7 @@ enum InterpolationSpace: String, CaseIterable, Identifiable {
         case .srgb: return "Cᵢ = Aᵢ + (Bᵢ − Aᵢ)·t   (i = R,G,B，gamma 编码值直接插值)"
         case .linearRGB: return "Cᵢ = sRGB⁻¹(Aᵢ)·(1−t) + sRGB⁻¹(Bᵢ)·t，再编码回 sRGB"
         case .oklab: return "(L,a,b) = (1−t)·OKLab(A) + t·OKLab(B)，再转回 sRGB"
+        case .oklch: return "C = (1−t)·Cₐ + t·Cᵦ；L 线性；h = hₐ + Δh·t (Δh ∈ [−180°,180°])，再转回 sRGB"
         case .hsl: return "h = hₐ + Δh·t (Δh ∈ [−180°,180°])；s,l 线性插值"
         }
     }
@@ -43,6 +47,7 @@ enum InterpolationSpace: String, CaseIterable, Identifiable {
         case .srgb: return "gamma 空间直接混合，快但中间调易发灰、偏暗"
         case .linearRGB: return "线性光混合，物理正确，亮度过渡更均匀"
         case .oklab: return "感知均匀，默认推荐，过渡不发灰、不偏色"
+        case .oklch: return "极坐标感知空间，色相走短弧、彩度保持，互补色过渡不发灰"
         case .hsl: return "色相走最短弧，适合绕色相环的颜色过渡"
         }
     }
@@ -53,6 +58,7 @@ enum InterpolationSpace: String, CaseIterable, Identifiable {
         case .srgb: return "Cᵢ = Aᵢ + (Bᵢ − Aᵢ)·t"
         case .linearRGB: return "Cᵢ = sRGB⁻¹(Aᵢ)·(1−t) + sRGB⁻¹(Bᵢ)·t"
         case .oklab: return "(L,a,b) = (1−t)·Lab(A) + t·Lab(B)"
+        case .oklch: return "C,L 线性；h = hₐ + Δh·t"
         case .hsl: return "h = hₐ + Δh·t；s,l 线性"
         }
     }
@@ -134,6 +140,19 @@ enum GradientEngine {
                 b: lerp(la.b, lb.b, k)
             )
             return ColorModel(rgb: ColorConverter.okLabToRGB(mixed), alpha: alpha)
+        case .oklch:
+            let ca = ColorConverter.rgbToOKLCH(a.rgb)
+            let cb = ColorConverter.rgbToOKLCH(b.rgb)
+            // 极低彩度端（灰/黑白）色相无意义，借用另一端，避免无意义的旋转
+            let ha = ca.c < 0.001 ? cb.h : ca.h
+            let hb = cb.c < 0.001 ? ca.h : cb.h
+            let dh = shortestHueDelta(ha, hb)
+            let ch = OKLCHValue(
+                L: lerp(ca.L, cb.L, k),
+                c: lerp(ca.c, cb.c, k),
+                h: (ha + dh * k + 360).truncatingRemainder(dividingBy: 360)
+            )
+            return ColorModel(rgb: ColorConverter.okLCHToRGB(ch), alpha: alpha)
         case .hsl:
             let ha = a.hsl, hb = b.hsl
             let dh = shortestHueDelta(ha.h, hb.h)

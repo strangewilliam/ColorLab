@@ -491,7 +491,7 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
         for (i, space) in InterpolationSpace.allCases.enumerated() {
             spacePopup.item(at: i)?.toolTip = "\(space.displayName)\n公式：\(space.formula)\n\(space.note)"
         }
-        spacePopup.selectItem(at: 2)
+        spacePopup.selectItem(at: InterpolationSpace.allCases.firstIndex(of: .oklab) ?? 0)
         spacePopup.target = self
         spacePopup.action = #selector(spaceChanged)
         addSubview(spacePopup)
