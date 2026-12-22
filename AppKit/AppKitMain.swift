@@ -231,19 +231,14 @@ final class RootView: NSView, NSTextFieldDelegate {
             self?.selectHarmonyNode(index, color: color)
         }
         harmony.onNodeDrag = { [weak self] index, color in
-            guard let self else { return }
-            if self.harmony.scheme == .custom {
-                guard index < self.customHarmonyColors.count else { return }
-                self.customHarmonyColors[index] = color
-                ColorModel.saveCustomHarmony(self.customHarmonyColors)
-            } else {
-                self.freezeHarmonyNodeOverrides()
-                guard index < self.harmonyNodeOverrides.count else { return }
-                self.harmonyNodeOverrides[index] = color
-                self.selectedHarmonyNode = index
-            }
-            // 不回写基准色，也不覆盖选中色标：改的只有被拖动的节点
+            guard let self, self.harmony.scheme == .custom,
+                  index < self.customHarmonyColors.count else { return }
+            self.customHarmonyColors[index] = color
+            ColorModel.saveCustomHarmony(self.customHarmonyColors)
             self.apply(color, syncSelectedStop: false, syncHarmonyBase: false)
+        }
+        harmony.onBaseChange = { [weak self] index, color in
+            self?.rotateHarmonyBase(to: color, draggedIndex: index)
         }
         addSubview(harmony)
 
@@ -581,6 +576,31 @@ final class RootView: NSView, NSTextFieldDelegate {
         if syncHex && window?.firstResponder !== hexField { hexField.stringValue = model.hex }
         syncGamutStatus()
         updateMetrics()
+    }
+
+    /// 预设配色整体旋转：被拖节点停在指针处，其它节点按方案角度关系同步移动。
+    /// 已单独调过明度的节点随同样角度旋转，保留各自的明度修改。
+    private func rotateHarmonyBase(to newBase: ColorModel, draggedIndex: Int) {
+        let oldHue = harmony.base.hsv.h
+        let newHue = newBase.hsv.h
+        var delta = (newHue - oldHue).truncatingRemainder(dividingBy: 360)
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+
+        harmony.base = newBase
+        for i in harmonyNodeOverrides.indices {
+            guard let c = harmonyNodeOverrides[i] else { continue }
+            let hsv = c.hsv
+            var h = (hsv.h + delta).truncatingRemainder(dividingBy: 360)
+            if h < 0 { h += 360 }
+            harmonyNodeOverrides[i] = ColorModel(hsv: HSV(h: h, s: hsv.s, v: hsv.v), alpha: c.alpha)
+        }
+
+        selectedHarmonyNode = draggedIndex
+        let colors = activeHarmonyColors
+        let picked = draggedIndex < colors.count ? colors[draggedIndex] : newBase
+        // 不再让 apply 改基准或写节点明度覆盖，旋转结果已直接写入
+        apply(picked, syncSelectedStop: false, syncHarmonyBase: false)
     }
 
     private func syncUI() {

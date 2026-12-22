@@ -1050,8 +1050,10 @@ final class HarmonyNSView: NSView {
     var displayColors: [ColorModel]? { didSet { needsDisplay = true } }
     /// 点按色环节点：(节点下标, 颜色)。点按只选中取色，不直接改配色
     var onPick: ((Int, ColorModel) -> Void)?
-    /// 拖动任意节点：按指针在色环上的角度改该节点颜色，其它节点不变
+    /// 自由配色：拖动某节点只改该节点（色相取指针角度）
     var onNodeDrag: ((Int, ColorModel) -> Void)?
+    /// 预设配色：拖动任意节点时整套方案一起旋转，保持方案内角度关系
+    var onBaseChange: ((Int, ColorModel) -> Void)?
 
     private var dragIndex: Int?
     private var dragMoved = false
@@ -1211,12 +1213,25 @@ final class HarmonyNSView: NSView {
         var a = atan2(p.y - cy, p.x - cx) * 180 / Double.pi
         if a < 0 { a += 360 }
 
-        // 拖动哪个序号就改哪个：色相取指针角度，保留该节点自身的饱和度/明度/透明度
-        let src = colors[i]
-        let hsv = src.hsv
-        let newColor = ColorModel(hsv: HSV(h: a, s: hsv.s, v: hsv.v), alpha: src.alpha)
         dragMoved = true
-        onNodeDrag?(i, newColor)
+        let src = colors[i]
+        if scheme == .custom {
+            // 自由配色：拖动哪个就改哪个
+            let hsv = src.hsv
+            onNodeDrag?(i, ColorModel(hsv: HSV(h: a, s: hsv.s, v: hsv.v), alpha: src.alpha))
+            return
+        }
+
+        // 预设方案：整套配色一起旋转，保持方案内角度关系（如互补恒为 180°）。
+        // 用被拖节点的实际角度算旋转量，即使它此前被单独调过也能停到指针处。
+        var delta = (a - src.hsv.h).truncatingRemainder(dividingBy: 360)
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+        var baseHue = (base.hsv.h + delta).truncatingRemainder(dividingBy: 360)
+        if baseHue < 0 { baseHue += 360 }
+        let bhsv = base.hsv
+        let newBase = ColorModel(hsv: HSV(h: baseHue, s: bhsv.s, v: bhsv.v), alpha: base.alpha)
+        onBaseChange?(i, newBase)
     }
 
     override func mouseUp(with event: NSEvent) {
