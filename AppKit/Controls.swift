@@ -628,7 +628,8 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
 
         cssLabel.font = .systemFont(ofSize: 12)
         cssLabel.textColor = .secondaryLabelColor
-        cssLabel.lineBreakMode = .byTruncatingMiddle
+        cssLabel.lineBreakMode = .byWordWrapping
+        cssLabel.maximumNumberOfLines = 3
         addSubview(cssLabel)
 
         copyButton.bezelStyle = .rounded
@@ -642,21 +643,24 @@ final class GradientNSView: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let h = bounds.height
+        let w = bounds.width
         place(titleLabel, x: 0, top: 0, width: 60, height: 18, parentHeight: h)
-        place(kindSegment, x: 268, top: -1, width: 82, height: 20, parentHeight: h)
-        place(addButton, x: 356, top: -1, width: 24, height: 20, parentHeight: h)
-        place(removeButton, x: 384, top: -1, width: 24, height: 20, parentHeight: h)
+        // 右侧工具按钮贴右对齐，随宽度伸展
+        place(removeButton, x: w - 24, top: -1, width: 24, height: 20, parentHeight: h)
+        place(addButton, x: w - 52, top: -1, width: 24, height: 20, parentHeight: h)
+        place(kindSegment, x: w - 134, top: -1, width: 82, height: 20, parentHeight: h)
         place(angleLabel, x: 0, top: 88, width: 34, height: 18, parentHeight: h)
-        place(angleSlider, x: 38, top: 88, width: 232, height: 18, parentHeight: h)
-        place(angleField, x: 276, top: 87, width: 54, height: 20, parentHeight: h)
+        place(angleField, x: w - 54, top: 87, width: 54, height: 20, parentHeight: h)
+        place(angleSlider, x: 38, top: 88, width: max(60, w - 104), height: 18, parentHeight: h)
         place(spaceLabel, x: 0, top: 112, width: 34, height: 18, parentHeight: h)
         place(spacePopup, x: 38, top: 110, width: 140, height: 20, parentHeight: h)
-        place(formulaLabel, x: 184, top: 112, width: bounds.width - 190, height: 18, parentHeight: h)
+        place(formulaLabel, x: 184, top: 112, width: max(60, w - 190), height: 18, parentHeight: h)
         place(hexField, x: 0, top: 138, width: 90, height: 20, parentHeight: h)
         place(posField, x: 92, top: 137, width: 50, height: 20, parentHeight: h)
-        place(posSlider, x: 146, top: 138, width: 146, height: 20, parentHeight: h)
-        place(cssLabel, x: 0, top: 166, width: 310, height: 18, parentHeight: h)
-        place(copyButton, x: 316, top: 164, width: 92, height: 20, parentHeight: h)
+        place(posSlider, x: 146, top: 138, width: max(60, w - 152), height: 20, parentHeight: h)
+        // CSS 预览占满左侧可用宽度，最多两行换行；复制按钮贴右
+        place(copyButton, x: w - 92, top: 164, width: 92, height: 20, parentHeight: h)
+        place(cssLabel, x: 0, top: 160, width: max(60, w - 100), height: 46, parentHeight: h)
     }
 
     private func rebuildPreview() {

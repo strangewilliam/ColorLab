@@ -506,19 +506,19 @@ final class RootView: NSView, NSTextFieldDelegate {
         place(opacityValue, x: w - 50, top: opacityTop, width: 50, height: 18, parentHeight: h)
         place(opacitySlider, x: 0, top: opacityTop + 22, width: w, height: 22, parentHeight: h)
 
-        // 渐变编辑器
-        gradientView.frame = NSRect(x: 0, y: h - 456 - 196, width: w, height: 196)
+        // 渐变编辑器（预留两行 CSS 预览高度）
+        gradientView.frame = NSRect(x: 0, y: h - 456 - 212, width: w, height: 212)
 
         // 色板：固定可视高度，内容超出时滚动（收藏数量无上限）
-        place(swatchTitle, x: 0, top: 662, width: 180, height: 18, parentHeight: h)
-        place(swatchAdd, x: w - 210, top: 660, width: 120, height: 20, parentHeight: h)
-        place(swatchClear, x: w - 82, top: 660, width: 82, height: 20, parentHeight: h)
-        swatchScroll.frame = NSRect(x: 0, y: h - 686 - 100, width: w, height: 100)
+        place(swatchTitle, x: 0, top: 678, width: 180, height: 18, parentHeight: h)
+        place(swatchAdd, x: w - 210, top: 676, width: 120, height: 20, parentHeight: h)
+        place(swatchClear, x: w - 82, top: 676, width: 82, height: 20, parentHeight: h)
+        swatchScroll.frame = NSRect(x: 0, y: h - 702 - 100, width: w, height: 100)
         swatches.frame = NSRect(x: 0, y: 0, width: w - 12,
                                 height: max(100, swatches.contentHeight))
 
         // 数值面板：两行 × 4 项（标签 + 值成对），idx 最大 7 不越界
-        let metricTop: CGFloat = 798
+        let metricTop: CGFloat = 814
         for row in 0..<2 {
             for col in 0..<2 {
                 let idx = row * 4 + col * 2
@@ -529,8 +529,8 @@ final class RootView: NSView, NSTextFieldDelegate {
             }
         }
 
-        place(copyHexButton, x: w - 236, top: 872, width: 100, height: 24, parentHeight: h)
-        place(copyCssButton, x: w - 128, top: 872, width: 128, height: 24, parentHeight: h)
+        place(copyHexButton, x: w - 236, top: 888, width: 100, height: 24, parentHeight: h)
+        place(copyCssButton, x: w - 128, top: 888, width: 128, height: 24, parentHeight: h)
 
         // 统一左右留白：所有视图在 0..w 内布局后整体右移 pad，避免贴边裁字
         for v in subviews { v.frame.origin.x += pad }
