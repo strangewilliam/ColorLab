@@ -67,6 +67,13 @@ final class RootView: NSView, NSTextFieldDelegate {
     private let harmonyNote = NSTextField(labelWithString: "")
     private let harmonySwatches: HarmonySwatchNSView
     private var customHarmonyColors: [ColorModel] = ColorModel.loadCustomHarmony()
+    private var isSyncingHarmonyGradient = false
+
+    /// 当前色环上显示的配色（预设方案按基准色算，自由方案用自选列表）
+    private var activeHarmonyColors: [ColorModel] {
+        if harmony.scheme == .custom { return customHarmonyColors }
+        return ColorHarmony.colors(for: harmony.base, scheme: harmony.scheme)
+    }
     private let harmonyAddButton = NSButton(title: "＋ 加入当前色", target: nil, action: nil)
     private let harmonyClearButton = NSButton(title: "清空", target: nil, action: nil)
     private let channelSliders: [ValueSliderNSView]
@@ -203,8 +210,6 @@ final class RootView: NSView, NSTextFieldDelegate {
             self.customHarmonyColors[index] = color
             ColorModel.saveCustomHarmony(self.customHarmonyColors)
             self.refreshHarmony()
-            // 自由配色节点与渐变色标按序号联动
-            self.syncGradientToCustomHarmony()
             self.apply(color, syncSelectedStop: false)
         }
         addSubview(harmony)
@@ -312,13 +317,18 @@ final class RootView: NSView, NSTextFieldDelegate {
         gradientView.onStopsChanged = { [weak self] in
             guard let self else { return }
             self.stops = self.gradientView.stops
-            // 自由配色下双向一致：渐变增删或改色标，色环节点同步跟随
-            if self.harmony.scheme == .custom {
+            if self.mode == 3, !self.isSyncingHarmonyGradient {
                 let colors = self.stops.map { $0.color }
-                if colors != self.customHarmonyColors {
-                    self.customHarmonyColors = colors
-                    ColorModel.saveCustomHarmony(colors)
-                    self.refreshHarmony()
+                if self.harmony.scheme == .custom {
+                    // 自由配色：渐变增删或改色标，色环节点同步跟随
+                    if colors != self.customHarmonyColors {
+                        self.customHarmonyColors = colors
+                        ColorModel.saveCustomHarmony(colors)
+                        self.refreshHarmony()
+                    }
+                } else if colors != self.activeHarmonyColors {
+                    // 预设方案：配色由基准色唯一决定，渐变改色后拉回与色环一致
+                    self.syncGradientToHarmony()
                 }
             }
             self.syncWheelMarkers()
@@ -498,6 +508,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         // 点选渐变色标只作为当前色，不把它当成色环的基准色/序号①
         if syncHarmonyBase { harmony.base = model }
         refreshHarmony()
+        // 色环模式下，渐变始终镜像当前色环上的配色
+        if mode == 3 { syncGradientToHarmony() }
         gamut.color = model
         // 色度图取色传入精确 xy（圆圈紧贴光标）；其它入口改色传 nil（回退到颜色反算的色度坐标）
         gamut.markerXY = markerXY
@@ -633,6 +645,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         let isCustom = isHarmony && harmony.scheme == .custom
         harmonyAddButton.isHidden = !isCustom
         harmonyClearButton.isHidden = !isCustom
+        if isHarmony { syncGradientToHarmony() }
         needsLayout = true
         needsDisplay = true
     }
@@ -744,22 +757,19 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmony.scheme = scheme
         harmony.customColors = customHarmonyColors
         refreshHarmony()
-        if scheme == .custom { syncGradientToCustomHarmony() }
         updateMode()
     }
 
     /// 刷新色环的方案说明与配色色块
     private func refreshHarmony() {
         let scheme = harmony.scheme
-        let colors: [ColorModel]
+        let colors = activeHarmonyColors
         if scheme == .custom {
-            colors = customHarmonyColors
             harmony.customColors = colors
             harmonyNote.stringValue = customHarmonyColors.isEmpty
                 ? "自由配色 · 点「加入当前色」开始，拖动节点改色"
                 : "自由配色 · 共 \(colors.count) 色，拖动节点改色并同步渐变"
         } else {
-            colors = ColorHarmony.colors(for: current, scheme: scheme)
             harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
         }
         harmonySwatches.colors = colors
@@ -767,13 +777,16 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex })
     }
 
-    /// 自由配色与渐变严格一一对应：节点 i 对应色标 i，种类与数量完全一致。
+    /// 色环与渐变严格一一对应：所有方案下，节点 i 对应色标 i，颜色种类与数量完全一致。
     /// 数量一致时只改颜色、保留用户调过的色标位置；数量变化才均匀重排位置。
-    private func syncGradientToCustomHarmony() {
-        guard harmony.scheme == .custom, !customHarmonyColors.isEmpty else { return }
-        let colors = customHarmonyColors
-        let count = colors.count
+    private func syncGradientToHarmony() {
+        guard mode == 3 else { return }
+        let colors = activeHarmonyColors
+        guard !colors.isEmpty else { return }
+        isSyncingHarmonyGradient = true
+        defer { isSyncingHarmonyGradient = false }
 
+        let count = colors.count
         if gradientView.stops.count == count {
             gradientView.setStopColors(colors)
         } else {
@@ -796,7 +809,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         customHarmonyColors.append(current)
         ColorModel.saveCustomHarmony(customHarmonyColors)
         refreshHarmony()
-        syncGradientToCustomHarmony()
+        syncGradientToHarmony()
         flashSwatchHint("已加入自由配色 · 共 \(customHarmonyColors.count) 色")
     }
 
