@@ -16,15 +16,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let size = NSSize(width: 600, height: 920)
+        let size = NSSize(width: 720, height: 920)
         let root = RootView(frame: NSRect(origin: .zero, size: size))
+        root.autoresizingMask = [.width, .height]
         window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "ColorLab"
+        window.minSize = NSSize(width: 640, height: 920)
+        // 高度固定、宽度可自由拉伸，避免纵向裁切
+        window.maxSize = NSSize(width: 2400, height: 920)
         window.contentView = root
         // 用 CGMainDisplayID 明确锁定主屏：NSScreen.main 在双屏机器上可能返回副屏，
         // 导致窗口开到用户看不到的屏幕上。主屏的 CG frame 与 AppKit frame 数值一致。
@@ -225,7 +229,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(harmonySchemePopup)
         harmonyNote.font = .systemFont(ofSize: 11)
         harmonyNote.textColor = .secondaryLabelColor
-        harmonyNote.lineBreakMode = .byTruncatingTail
+        harmonyNote.lineBreakMode = .byWordWrapping
+        harmonyNote.maximumNumberOfLines = 2
         addSubview(harmonyNote)
         harmony.onPick = { [weak self] index, color in
             self?.selectHarmonyNode(index, color: color)
@@ -418,7 +423,8 @@ final class RootView: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let h = bounds.height
-        let w = bounds.width
+        let pad: CGFloat = 14
+        let w = max(320, bounds.width - 2 * pad)
 
         // 顶部工具栏
         place(modeSegment, x: 0, top: 8, width: 252, height: 22, parentHeight: h)
@@ -525,6 +531,9 @@ final class RootView: NSView, NSTextFieldDelegate {
 
         place(copyHexButton, x: w - 236, top: 872, width: 100, height: 24, parentHeight: h)
         place(copyCssButton, x: w - 128, top: 872, width: 128, height: 24, parentHeight: h)
+
+        // 统一左右留白：所有视图在 0..w 内布局后整体右移 pad，避免贴边裁字
+        for v in subviews { v.frame.origin.x += pad }
     }
 
     // MARK: - 状态同步
@@ -537,23 +546,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         syncGamutMarkers()
         // 点选渐变色标只作为当前色，不把它当成色环的基准色/序号①
         if syncHarmonyBase {
-            var adjustedNode = false
-            if mode == 3, harmony.scheme != .custom,
-               let idx = selectedHarmonyNode, idx > 0 {
-                // 选中某序号后调整明度/通道：只改该节点，不重算整套配色
-                freezeHarmonyNodeOverrides()
-                if idx < harmonyNodeOverrides.count {
-                    let node = harmonyNodeOverrides[idx] ?? activeHarmonyColors[idx]
-                    let hsv = node.hsv
-                    harmonyNodeOverrides[idx] = ColorModel(
-                        hsv: HSV(h: hsv.h, s: hsv.s, v: model.hsv.v), alpha: node.alpha)
-                    adjustedNode = true
-                }
-            }
-            if !adjustedNode {
-                harmony.base = model
-                resetHarmonyNodeOverrides()
-            }
+            harmony.base = model
+            resetHarmonyNodeOverrides()
         }
         refreshHarmony()
         // 色环模式下，渐变始终镜像当前色环上的配色
@@ -563,8 +557,8 @@ final class RootView: NSView, NSTextFieldDelegate {
         gamut.markerXY = markerXY
         bigGamut?.color = model
         bigGamut?.markerXY = markerXY
-        // 自由配色拖节点时已经定点写入对应色标，不能再用当前色覆盖选中的色标
-        if syncSelectedStop { gradientView.current = model }
+        // 色环模式下渐变始终镜像当前配色，不能再把当前色写进选中色标（否则点选节点会篡改 1 号位）
+        if syncSelectedStop && mode != 3 { gradientView.current = model }
         swatches.current = model
         updateChannelSliders()
         updateBrightnessSlider()
@@ -738,7 +732,21 @@ final class RootView: NSView, NSTextFieldDelegate {
 
     private func setBrightness(_ value: Double) {
         let hsv = current.hsv
-        apply(ColorModel(hsv: HSV(h: hsv.h, s: hsv.s, v: value), alpha: current.alpha))
+        let model = ColorModel(hsv: HSV(h: hsv.h, s: hsv.s, v: value), alpha: current.alpha)
+        // 只有明度控件在选中序号 > 0 时单独调该节点，其它入口照常更新基准色
+        if mode == 3, harmony.scheme != .custom,
+           let idx = selectedHarmonyNode, idx > 0 {
+            freezeHarmonyNodeOverrides()
+            if idx < harmonyNodeOverrides.count {
+                let node = harmonyNodeOverrides[idx] ?? activeHarmonyColors[idx]
+                let nh = node.hsv
+                harmonyNodeOverrides[idx] = ColorModel(
+                    hsv: HSV(h: nh.h, s: nh.s, v: value), alpha: node.alpha)
+                apply(model, syncSelectedStop: false, syncHarmonyBase: false)
+                return
+            }
+        }
+        apply(model)
     }
 
     /// 把当前渐变的各色标位置标注到色轮上
@@ -844,10 +852,10 @@ final class RootView: NSView, NSTextFieldDelegate {
     private func selectHarmonyNode(_ index: Int, color: ColorModel) {
         if harmony.scheme == .custom {
             selectedHarmonyNode = nil
-            apply(color)
+            apply(color, syncSelectedStop: false)
         } else {
             selectedHarmonyNode = index
-            apply(color, syncHarmonyBase: false)
+            apply(color, syncSelectedStop: false, syncHarmonyBase: false)
         }
     }
 
@@ -862,8 +870,8 @@ final class RootView: NSView, NSTextFieldDelegate {
                 : "自由配色 · 共 \(colors.count) 色，拖动节点改色并同步渐变"
         } else {
             harmonyNote.stringValue = selectedHarmonyNode.map {
-                "\(scheme.displayName) · 已选序号 \($0 + 1)，拖动该序号改色、明度只调该色；点①恢复整体"
-            } ?? "\(scheme.displayName) · \(scheme.note) · 拖动任意序号改该色"
+                "\(scheme.displayName) · 已选序号 \($0 + 1)，拖动任意序号整体旋转、明度只调该色；点①恢复整体"
+            } ?? "\(scheme.displayName) · \(scheme.note) · 拖动任意序号整体旋转"
         }
         harmony.displayColors = colors
         harmonySwatches.colors = colors
