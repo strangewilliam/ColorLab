@@ -1046,8 +1046,10 @@ final class HarmonyNSView: NSView {
     var scheme: HarmonyScheme = .complementary { didSet { needsDisplay = true } }
     /// 自由配色模式下的自选颜色（scheme == .custom 时使用）
     var customColors: [ColorModel] = [] { didSet { needsDisplay = true } }
-    /// 点按色环节点取色（仅自由模式；预设模式点按不改配色）
-    var onPick: ((ColorModel) -> Void)?
+    /// 外部下发的实际显示颜色（用于预设方案的逐节点明度调整）
+    var displayColors: [ColorModel]? { didSet { needsDisplay = true } }
+    /// 点按色环节点：(节点下标, 颜色)。点按只选中取色，不直接改配色
+    var onPick: ((Int, ColorModel) -> Void)?
     /// 拖动色环节点旋转整个配色方案时回调新的基准色（预设模式，仅序号①）
     var onBaseChange: ((ColorModel) -> Void)?
     /// 自由模式拖动某节点改其色相：(节点下标, 新颜色)
@@ -1090,11 +1092,11 @@ final class HarmonyNSView: NSView {
 
     /// 各和谐色在环上的位置（角度 + 颜色），第 0 个为基准色
     private var nodes: [(angle: Double, color: ColorModel)] {
+        let colors = displayColors ?? ColorHarmony.colors(for: base, scheme: scheme)
         if scheme == .custom {
             // 自由配色：直接用自选颜色的色相定位
-            return customColors.map { (angle: $0.hsv.h, color: $0) }
+            return colors.map { (angle: $0.hsv.h, color: $0) }
         }
-        let colors = ColorHarmony.colors(for: base, scheme: scheme)
         let angles = ColorHarmony.hueAngles(for: base, scheme: scheme)
         return zip(angles, colors).map { ($0, $1) }
     }
@@ -1240,10 +1242,10 @@ final class HarmonyNSView: NSView {
             dragMoved = false
         }
         guard let i = dragIndex, !dragMoved else { return }
-        // 点按取色只在自由配色下生效；预设配色点按节点不改变任何颜色
-        if scheme == .custom, i < customColors.count {
-            onPick?(customColors[i])
-        }
+        // 点按只选中该节点并取色，不改动配色本身；节点颜色由外部决定
+        let colors = displayColors ?? customColors
+        guard i < colors.count else { return }
+        onPick?(i, colors[i])
     }
 }
 
@@ -1253,7 +1255,7 @@ final class HarmonySwatchNSView: NSView {
     var colors: [ColorModel] = [] { didSet { needsDisplay = true } }
     /// 当前色精确匹配到的节点序号；nil 表示不匹配，不高亮任何节点
     var activeIndex: Int? { didSet { needsDisplay = true } }
-    var onPick: ((ColorModel) -> Void)?
+    var onPick: ((Int, ColorModel) -> Void)?
     var onFavorite: ((ColorModel) -> Void)?
 
     private let cellH: CGFloat = 34
@@ -1303,7 +1305,7 @@ final class HarmonySwatchNSView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let i = index(at: event) else { return }
         activeIndex = i
-        onPick?(colors[i])
+        onPick?(i, colors[i])
     }
 
     override func rightMouseDown(with event: NSEvent) {

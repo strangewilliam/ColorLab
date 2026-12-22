@@ -68,11 +68,23 @@ final class RootView: NSView, NSTextFieldDelegate {
     private let harmonySwatches: HarmonySwatchNSView
     private var customHarmonyColors: [ColorModel] = ColorModel.loadCustomHarmony()
     private var isSyncingHarmonyGradient = false
+    /// 预设方案中被点选的节点；之后调明度只作用于该节点，避免层层重算基准色
+    private var selectedHarmonyNode: Int?
+    /// 单色系各节点独立的明度覆盖值（绝对 v，0–1）
+    private var monoBrightnessOverrides: [Double?] = Array(repeating: nil, count: 4)
 
     /// 当前色环上显示的配色（预设方案按基准色算，自由方案用自选列表）
     private var activeHarmonyColors: [ColorModel] {
         if harmony.scheme == .custom { return customHarmonyColors }
-        return ColorHarmony.colors(for: harmony.base, scheme: harmony.scheme)
+        var colors = ColorHarmony.colors(for: harmony.base, scheme: harmony.scheme)
+        if harmony.scheme == .monochromatic {
+            for i in colors.indices where i < monoBrightnessOverrides.count {
+                guard let v = monoBrightnessOverrides[i] else { continue }
+                let hsv = colors[i].hsv
+                colors[i] = ColorModel(hsv: HSV(h: hsv.h, s: hsv.s, v: v), alpha: colors[i].alpha)
+            }
+        }
+        return colors
     }
     private let harmonyAddButton = NSButton(title: "＋ 加入当前色", target: nil, action: nil)
     private let harmonyClearButton = NSButton(title: "清空", target: nil, action: nil)
@@ -203,7 +215,9 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmonyNote.textColor = .secondaryLabelColor
         harmonyNote.lineBreakMode = .byTruncatingTail
         addSubview(harmonyNote)
-        harmony.onPick = { [weak self] color in self?.apply(color) }
+        harmony.onPick = { [weak self] index, color in
+            self?.selectHarmonyNode(index, color: color)
+        }
         harmony.onBaseChange = { [weak self] color in self?.apply(color) }
         harmony.onNodeDrag = { [weak self] index, color in
             guard let self, index < self.customHarmonyColors.count else { return }
@@ -225,7 +239,9 @@ final class RootView: NSView, NSTextFieldDelegate {
         addSubview(harmonyAddButton)
         addSubview(harmonyClearButton)
 
-        harmonySwatches.onPick = { [weak self] color in self?.apply(color) }
+        harmonySwatches.onPick = { [weak self] index, color in
+            self?.selectHarmonyNode(index, color: color)
+        }
         harmonySwatches.onFavorite = { [weak self] color in self?.favoriteColor(color) }
         addSubview(harmonySwatches)
 
@@ -506,7 +522,15 @@ final class RootView: NSView, NSTextFieldDelegate {
         syncWheelMarkers()
         syncGamutMarkers()
         // 点选渐变色标只作为当前色，不把它当成色环的基准色/序号①
-        if syncHarmonyBase { harmony.base = model }
+        if syncHarmonyBase {
+            if mode == 3, harmony.scheme == .monochromatic,
+               let idx = selectedHarmonyNode, idx > 0, idx < monoBrightnessOverrides.count {
+                // 单色系：选中序号后，明度滑块只改该节点，不再层层压低基准饱和度
+                monoBrightnessOverrides[idx] = model.hsv.v
+            } else {
+                harmony.base = model
+            }
+        }
         refreshHarmony()
         // 色环模式下，渐变始终镜像当前色环上的配色
         if mode == 3 { syncGradientToHarmony() }
@@ -703,6 +727,11 @@ final class RootView: NSView, NSTextFieldDelegate {
 
     @objc private func modeChanged() {
         mode = modeSegment.selectedSegment
+        if mode != 3 {
+            selectedHarmonyNode = nil
+            monoBrightnessOverrides = Array(repeating: nil, count: 4)
+            refreshHarmony()
+        }
         updateMode()
     }
 
@@ -755,9 +784,22 @@ final class RootView: NSView, NSTextFieldDelegate {
         guard idx >= 0, idx < HarmonyScheme.allCases.count else { return }
         let scheme = HarmonyScheme.allCases[idx]
         harmony.scheme = scheme
+        selectedHarmonyNode = nil
+        monoBrightnessOverrides = Array(repeating: nil, count: 4)
         harmony.customColors = customHarmonyColors
         refreshHarmony()
         updateMode()
+    }
+
+    /// 点按色环节点/色块：只选中并取色，绝不把该色当成基准色重算整套方案。
+    private func selectHarmonyNode(_ index: Int, color: ColorModel) {
+        if harmony.scheme == .custom {
+            selectedHarmonyNode = nil
+            apply(color)
+        } else {
+            selectedHarmonyNode = index
+            apply(color, syncHarmonyBase: false)
+        }
     }
 
     /// 刷新色环的方案说明与配色色块
@@ -770,11 +812,14 @@ final class RootView: NSView, NSTextFieldDelegate {
                 ? "自由配色 · 点「加入当前色」开始，拖动节点改色"
                 : "自由配色 · 共 \(colors.count) 色，拖动节点改色并同步渐变"
         } else {
-            harmonyNote.stringValue = "\(scheme.displayName) · \(scheme.note)"
+            harmonyNote.stringValue = selectedHarmonyNode.map {
+                "\(scheme.displayName) · 已选序号 \($0 + 1)，明度只调该色；点序号①恢复整体"
+            } ?? "\(scheme.displayName) · \(scheme.note)"
         }
+        harmony.displayColors = colors
         harmonySwatches.colors = colors
-        // 只有当前色精确等于某个节点才高亮；否则不高亮，避免把渐变色当成节点①
-        harmonySwatches.activeIndex = colors.firstIndex(where: { $0.hex == current.hex })
+        // 点选节点优先；否则只有当前色精确等于某个节点才高亮
+        harmonySwatches.activeIndex = selectedHarmonyNode ?? colors.firstIndex(where: { $0.hex == current.hex })
     }
 
     /// 色环与渐变严格一一对应：所有方案下，节点 i 对应色标 i，颜色种类与数量完全一致。
