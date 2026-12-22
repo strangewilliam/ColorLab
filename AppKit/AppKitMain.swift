@@ -70,21 +70,33 @@ final class RootView: NSView, NSTextFieldDelegate {
     private var isSyncingHarmonyGradient = false
     /// 预设方案中被点选的节点；之后调明度只作用于该节点，避免层层重算基准色
     private var selectedHarmonyNode: Int?
-    /// 单色系各节点独立的明度覆盖值（绝对 v，0–1）
-    private var monoBrightnessOverrides: [Double?] = Array(repeating: nil, count: 4)
+    /// 预设方案逐节点覆盖：拖动节点或单独调明度后，该节点脱离公式独立存在
+    private var harmonyNodeOverrides: [ColorModel?] = []
 
     /// 当前色环上显示的配色（预设方案按基准色算，自由方案用自选列表）
     private var activeHarmonyColors: [ColorModel] {
         if harmony.scheme == .custom { return customHarmonyColors }
         var colors = ColorHarmony.colors(for: harmony.base, scheme: harmony.scheme)
-        if harmony.scheme == .monochromatic {
-            for i in colors.indices where i < monoBrightnessOverrides.count {
-                guard let v = monoBrightnessOverrides[i] else { continue }
-                let hsv = colors[i].hsv
-                colors[i] = ColorModel(hsv: HSV(h: hsv.h, s: hsv.s, v: v), alpha: colors[i].alpha)
-            }
+        for i in colors.indices where i < harmonyNodeOverrides.count {
+            if let override = harmonyNodeOverrides[i] { colors[i] = override }
         }
         return colors
+    }
+
+    private func harmonyNodeCount() -> Int {
+        ColorHarmony.colors(for: harmony.base, scheme: harmony.scheme).count
+    }
+
+    /// 基准色变化后按方案重新生成，清掉逐节点手工修改
+    private func resetHarmonyNodeOverrides() {
+        harmonyNodeOverrides = Array(repeating: nil, count: harmonyNodeCount())
+    }
+
+    /// 拖动节点前先把当前整组配色固化，保证只动被拖的那一个
+    private func freezeHarmonyNodeOverrides() {
+        if harmonyNodeOverrides.count != harmonyNodeCount() {
+            harmonyNodeOverrides = activeHarmonyColors.map { Optional($0) }
+        }
     }
     private let harmonyAddButton = NSButton(title: "＋ 加入当前色", target: nil, action: nil)
     private let harmonyClearButton = NSButton(title: "清空", target: nil, action: nil)
@@ -218,13 +230,20 @@ final class RootView: NSView, NSTextFieldDelegate {
         harmony.onPick = { [weak self] index, color in
             self?.selectHarmonyNode(index, color: color)
         }
-        harmony.onBaseChange = { [weak self] color in self?.apply(color) }
         harmony.onNodeDrag = { [weak self] index, color in
-            guard let self, index < self.customHarmonyColors.count else { return }
-            self.customHarmonyColors[index] = color
-            ColorModel.saveCustomHarmony(self.customHarmonyColors)
-            self.refreshHarmony()
-            self.apply(color, syncSelectedStop: false)
+            guard let self else { return }
+            if self.harmony.scheme == .custom {
+                guard index < self.customHarmonyColors.count else { return }
+                self.customHarmonyColors[index] = color
+                ColorModel.saveCustomHarmony(self.customHarmonyColors)
+            } else {
+                self.freezeHarmonyNodeOverrides()
+                guard index < self.harmonyNodeOverrides.count else { return }
+                self.harmonyNodeOverrides[index] = color
+                self.selectedHarmonyNode = index
+            }
+            // 不回写基准色，也不覆盖选中色标：改的只有被拖动的节点
+            self.apply(color, syncSelectedStop: false, syncHarmonyBase: false)
         }
         addSubview(harmony)
 
@@ -523,12 +542,22 @@ final class RootView: NSView, NSTextFieldDelegate {
         syncGamutMarkers()
         // 点选渐变色标只作为当前色，不把它当成色环的基准色/序号①
         if syncHarmonyBase {
-            if mode == 3, harmony.scheme == .monochromatic,
-               let idx = selectedHarmonyNode, idx > 0, idx < monoBrightnessOverrides.count {
-                // 单色系：选中序号后，明度滑块只改该节点，不再层层压低基准饱和度
-                monoBrightnessOverrides[idx] = model.hsv.v
-            } else {
+            var adjustedNode = false
+            if mode == 3, harmony.scheme != .custom,
+               let idx = selectedHarmonyNode, idx > 0 {
+                // 选中某序号后调整明度/通道：只改该节点，不重算整套配色
+                freezeHarmonyNodeOverrides()
+                if idx < harmonyNodeOverrides.count {
+                    let node = harmonyNodeOverrides[idx] ?? activeHarmonyColors[idx]
+                    let hsv = node.hsv
+                    harmonyNodeOverrides[idx] = ColorModel(
+                        hsv: HSV(h: hsv.h, s: hsv.s, v: model.hsv.v), alpha: node.alpha)
+                    adjustedNode = true
+                }
+            }
+            if !adjustedNode {
                 harmony.base = model
+                resetHarmonyNodeOverrides()
             }
         }
         refreshHarmony()
@@ -729,7 +758,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         mode = modeSegment.selectedSegment
         if mode != 3 {
             selectedHarmonyNode = nil
-            monoBrightnessOverrides = Array(repeating: nil, count: 4)
+            resetHarmonyNodeOverrides()
             refreshHarmony()
         }
         updateMode()
@@ -785,7 +814,7 @@ final class RootView: NSView, NSTextFieldDelegate {
         let scheme = HarmonyScheme.allCases[idx]
         harmony.scheme = scheme
         selectedHarmonyNode = nil
-        monoBrightnessOverrides = Array(repeating: nil, count: 4)
+        resetHarmonyNodeOverrides()
         harmony.customColors = customHarmonyColors
         refreshHarmony()
         updateMode()
@@ -813,8 +842,8 @@ final class RootView: NSView, NSTextFieldDelegate {
                 : "自由配色 · 共 \(colors.count) 色，拖动节点改色并同步渐变"
         } else {
             harmonyNote.stringValue = selectedHarmonyNode.map {
-                "\(scheme.displayName) · 已选序号 \($0 + 1)，明度只调该色；点序号①恢复整体"
-            } ?? "\(scheme.displayName) · \(scheme.note)"
+                "\(scheme.displayName) · 已选序号 \($0 + 1)，拖动该序号改色、明度只调该色；点①恢复整体"
+            } ?? "\(scheme.displayName) · \(scheme.note) · 拖动任意序号改该色"
         }
         harmony.displayColors = colors
         harmonySwatches.colors = colors
